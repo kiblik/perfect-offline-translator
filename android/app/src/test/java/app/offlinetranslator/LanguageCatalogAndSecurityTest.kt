@@ -340,4 +340,47 @@ class LanguageCatalogAndSecurityTest {
         assertTrue(TtsVoiceCatalog.findById("coqui-sk") != null)
         assertEquals("piper-sk", TtsVoiceCatalog.recommendedForLanguage("sk")?.id)
     }
+
+    @Test
+    fun epubOpfLanguageUpdatePreservesNamespacesAndUpdatesChapterXmlLang() {
+        val opfXml = """<?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf" unique-identifier="uuid_id" version="2.0">
+              <metadata>
+                <!-- <dc:language>commented</dc:language> -->
+                <dc:creator opf:file-as="Doe, Jane" opf:role="aut">Jane Doe</dc:creator>
+                <dc:identifier id="uuid_id" opf:scheme="uuid">1234</dc:identifier>
+                <dc:title>Sample Book</dc:title>
+                <dc:language>en</dc:language>
+              </metadata>
+              <manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest>
+              <spine><itemref idref="ch1"/></spine>
+            </package>""".trimIndent()
+
+        val updatedOpf = app.offlinetranslator.engine.DocumentTranslator
+            .updateOpfLanguage(opfXml.toByteArray(Charsets.UTF_8), "cs")
+            .toString(Charsets.UTF_8)
+
+        assertTrue(updatedOpf.contains("""<package xmlns="http://www.idpf.org/2007/opf""""))
+        assertTrue(!updatedOpf.contains("ns0:"))
+        assertTrue(updatedOpf.contains("""opf:file-as="Doe, Jane""""))
+        assertTrue(updatedOpf.contains("""opf:role="aut""""))
+        assertTrue(updatedOpf.contains("""opf:scheme="uuid""""))
+        assertTrue(updatedOpf.contains("<!-- <dc:language>commented</dc:language> -->"))
+        assertTrue(updatedOpf.contains("<dc:language>cs</dc:language>"))
+
+        val titlepage = """<?xml version="1.0" encoding="utf-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" lang="en-US">
+            <head><title>Cover</title></head>
+            <body xml:lang="en-US" lang="en-US"><div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><image width="100" height="100" xlink:href="cover.jpeg"/></svg></div></body>
+            </html>""".trimIndent()
+        val doc = app.offlinetranslator.engine.DocumentTranslator.parseEpubXml(titlepage.toByteArray(Charsets.UTF_8))
+        app.offlinetranslator.engine.DocumentTranslator.updateEpubChapterLangAttributes(doc, "cs")
+        val serialized = app.offlinetranslator.engine.DocumentTranslator.serializeXmlDocument(doc).toString(Charsets.UTF_8)
+
+        assertTrue(!Regex("""\bns\d+:""").containsMatchIn(serialized))
+        assertTrue(serialized.contains("""xlink:href="cover.jpeg""""))
+        assertTrue(serialized.contains("""xml:lang="cs""""))
+        assertTrue(serialized.contains("""lang="cs""""))
+        assertTrue(!serialized.contains("en-US"))
+    }
 }

@@ -80,6 +80,15 @@ class DocumentTranslator(
         private val EPUB_SKIP_BLOCK_RE = Regex("<(head|script|style|svg|noscript|rt)\\b[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE)
         private val EPUB_BREAK_TAG_RE = Regex("</?(?:p|h[1-6]|li|blockquote|div|br|tr|section|article|figcaption|dt|dd|hr)\\b[^>]*>", RegexOption.IGNORE_CASE)
         private val EPUB_ANY_TAG_RE = Regex("<[^>]+>")
+        private const val XML_NAMESPACE_URI = "http://www.w3.org/XML/1998/namespace"
+        private val OPF_METADATA_BLOCK_RE = Regex(
+            "(<(?:[A-Za-z_][\\w.-]*:)?metadata\\b[^>]*>)(.*?)(</(?:[A-Za-z_][\\w.-]*:)?metadata>)",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        private val OPF_LANG_ELEMENT_RE = Regex(
+            "(<!--.*?-->)|(<(?:[A-Za-z_][\\w.-]*:)?language\\b[^>]*>)([^<]*)(</(?:[A-Za-z_][\\w.-]*:)?language>)",
+            RegexOption.DOT_MATCHES_ALL,
+        )
 
         private val HTML_ENTITY_CODEPOINTS: Map<String, Int> = mapOf(
             "nbsp" to 160, "shy" to 173, "copy" to 169, "reg" to 174, "trade" to 8482,
@@ -196,6 +205,76 @@ class DocumentTranslator(
                 }
             }
             return factory.newDocumentBuilder().parse(ByteArrayInputStream(safeBytes))
+        }
+
+        internal fun serializeXmlDocument(doc: org.w3c.dom.Document): ByteArray {
+            val baos = ByteArrayOutputStream()
+            val tf = TransformerFactory.newInstance().newTransformer().apply {
+                setOutputProperty(OutputKeys.ENCODING, "UTF-8")
+                setOutputProperty(OutputKeys.INDENT, "no")
+            }
+            tf.transform(DOMSource(doc), StreamResult(baos))
+            return baos.toByteArray()
+        }
+
+        private fun escapeXmlText(value: String): String = buildString(value.length) {
+            for (ch in value) {
+                when (ch) {
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    else -> append(ch)
+                }
+            }
+        }
+
+        /**
+         * Update the first active <dc:language> value inside OPF <metadata> in-place without
+         * re-serializing XML namespaces, preserving unprefixed <package> and opf:* attributes.
+         */
+        internal fun updateOpfLanguage(rawOpf: ByteArray, targetLang: String): ByteArray {
+            parseEpubXml(rawOpf)
+            val opfText = rawOpf.toString(Charsets.UTF_8)
+            val escapedLang = escapeXmlText(targetLang)
+            var metadataHandled = false
+            var replaced = false
+
+            val updatedText = OPF_METADATA_BLOCK_RE.replace(opfText) { metaMatch ->
+                if (metadataHandled) return@replace metaMatch.value
+                metadataHandled = true
+                val inner = OPF_LANG_ELEMENT_RE.replace(metaMatch.groupValues[2]) { langMatch ->
+                    if (langMatch.groups[1] != null || replaced) {
+                        langMatch.value
+                    } else {
+                        replaced = true
+                        "${langMatch.groupValues[2]}$escapedLang${langMatch.groupValues[4]}"
+                    }
+                }
+                "${metaMatch.groupValues[1]}$inner${metaMatch.groupValues[3]}"
+            }
+            if (!replaced) return rawOpf
+            val updatedBytes = updatedText.toByteArray(Charsets.UTF_8)
+            parseEpubXml(updatedBytes)
+            return updatedBytes
+        }
+
+        /** Update existing xml:lang / lang attributes on <html> and <body> so TTS readers use the target voice. */
+        internal fun updateEpubChapterLangAttributes(doc: org.w3c.dom.Document, targetLang: String) {
+            val all = doc.getElementsByTagName("*")
+            for (i in 0 until all.length) {
+                val el = all.item(i) as? Element ?: continue
+                val tag = (el.localName ?: el.tagName).substringAfter(':').lowercase()
+                if (tag == "html" || tag == "body") {
+                    if (el.hasAttributeNS(XML_NAMESPACE_URI, "lang")) {
+                        el.setAttributeNS(XML_NAMESPACE_URI, "xml:lang", targetLang)
+                    } else if (el.hasAttribute("xml:lang")) {
+                        el.setAttribute("xml:lang", targetLang)
+                    }
+                    if (el.hasAttribute("lang")) {
+                        el.setAttribute("lang", targetLang)
+                    }
+                }
+            }
         }
 
         private fun decodeHtmlEntities(input: String): String {
@@ -923,24 +1002,15 @@ class DocumentTranslator(
                 prevSrc = txt.takeLast(240)
                 prevTgt = translated.takeLast(240)
             }
+            updateEpubChapterLangAttributes(ch.doc, targetLang)
             entries[ch.path] = serializeXml(ch.doc)
         }
 
-        // Update <dc:language> metadata in OPF file when present
+        // Update <dc:language> in OPF metadata in-place so <package> and opf:* prefixes stay intact
         val opfPath = spine.opfPath
         if (opfPath != null && entries.containsKey(opfPath)) {
             try {
-                val opfDoc = parseEpubXml(entries[opfPath]!!)
-                val all = opfDoc.getElementsByTagName("*")
-                for (i in 0 until all.length) {
-                    val el = all.item(i) as? Element ?: continue
-                    val local = (el.localName ?: el.tagName).substringAfter(':')
-                    if (local.equals("language", ignoreCase = true)) {
-                        el.textContent = targetLang
-                        break
-                    }
-                }
-                entries[opfPath] = serializeXml(opfDoc)
+                entries[opfPath] = updateOpfLanguage(entries[opfPath]!!, targetLang)
             } catch (_: Throwable) {
                 // Keep original OPF if metadata update fails
             }
@@ -1029,15 +1099,8 @@ class DocumentTranslator(
         return factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
     }
 
-    private fun serializeXml(doc: org.w3c.dom.Document): ByteArray {
-        val baos = ByteArrayOutputStream()
-        val tf = TransformerFactory.newInstance().newTransformer().apply {
-            setOutputProperty(OutputKeys.ENCODING, "UTF-8")
-            setOutputProperty(OutputKeys.INDENT, "no")
-        }
-        tf.transform(DOMSource(doc), StreamResult(baos))
-        return baos.toByteArray()
-    }
+    private fun serializeXml(doc: org.w3c.dom.Document): ByteArray =
+        serializeXmlDocument(doc)
 
     /**
      * Extract clean readable sections from a PDF (with offline OCR fallback), DOCX, ODT, TXT, MD,

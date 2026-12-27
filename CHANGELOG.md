@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.5.9 (2026-12-27)
+
+### Fixed
+- **📚 EPUB Namespace Preservation & Target Language Metadata (Desktop & Android)** — thanks to [@peterko753](https://github.com/peterko753) ([#11](https://github.com/wilderko/perfect-offline-translator/pull/11)):
+  - Updates the first active `<dc:language>` inside `<metadata>` in `content.opf` in-place (skipping XML comments and validating before/after) instead of re-serializing OPF XML through ElementTree/DOM — preventing `<package>` and `opf:*` attributes from being rewritten to `ns0:*` so strict EPUB readers and TTS apps open translated books cleanly.
+  - Registers standard `svg`, `xlink`, and `epub` namespaces before serializing translated XHTML chapters so cover pages with `<svg>` / `xlink:href` avoid `ns1:`/`ns2:` prefixes.
+  - Updates existing `xml:lang` and `lang` attributes on `<html>` and `<body>` elements to the target language code across both Desktop and Android EPUB translation so TTS apps pick the correct target-language voice automatically.
+- **📱 Android Dynamic Version Label in Models Tab**:
+  - Reads the displayed app version in the Models tab dynamically from `PackageManager` instead of showing a hardcoded `v1.4.0` label.
+
 ## v1.5.8 (2026-12-24)
 
 ### Added

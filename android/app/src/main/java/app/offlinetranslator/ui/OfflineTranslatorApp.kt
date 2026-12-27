@@ -2505,7 +2505,7 @@ private fun ModelsTab(
                     pm.getPackageInfo(context.packageName, 0)
                 }
                 info.versionName?.takeIf { it.isNotBlank() }
-            }.getOrNull() ?: "1.5.8"
+            }.getOrNull() ?: "1.5.9"
         }
         Card(
             shape = RoundedCornerShape(12.dp),

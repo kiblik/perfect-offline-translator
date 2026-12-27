@@ -1,4 +1,4 @@
 """Perfect Offline Translator — Complete 100% Offline Context-Aware Neural Translator."""
 
-__version__ = "1.5.8"
+__version__ = "1.5.9"
 __app_name__ = "Perfect Offline Translator"
