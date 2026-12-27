@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 from urllib.parse import unquote
+from xml.sax.saxutils import escape as xml_escape
 
 from docx import Document
 from pypdf import PdfReader
@@ -977,6 +978,48 @@ def _has_nested_block_or_media(el: ET.Element) -> tuple[bool, bool]:
     return has_block, has_media
 
 
+_XML_LANG_ATTR = "{http://www.w3.org/XML/1998/namespace}lang"
+_OPF_METADATA_BLOCK_RE = re.compile(
+    r"(<(?:[A-Za-z_][\w.-]*:)?metadata\b[^>]*>)(.*?)(</(?:[A-Za-z_][\w.-]*:)?metadata>)",
+    re.DOTALL,
+)
+_OPF_LANG_ELEMENT_RE = re.compile(
+    r"(<!--.*?-->)|(<(?:[A-Za-z_][\w.-]*:)?language\b[^>]*>)([^<]*)(</(?:[A-Za-z_][\w.-]*:)?language>)",
+    re.DOTALL,
+)
+
+
+def _update_opf_language(raw_opf: bytes, target_lang: str) -> bytes:
+    """Update the first <dc:language> value in OPF XML without re-serializing namespaces.
+
+    Re-serializing OPF via ElementTree after registering the XHTML default namespace
+    rewrites ``<package>`` to ``<ns0:package>`` and ``opf:*`` attributes to ``ns0:*``,
+    which breaks EPUB readers and TTS apps that expect an unprefixed ``<package>`` root.
+    """
+    ET.fromstring(_prepare_safe_epub_xml(raw_opf))
+    opf_text = raw_opf.decode("utf-8")
+    escaped_lang = xml_escape(target_lang)
+    replaced = False
+
+    def _replace_lang(match: re.Match[str]) -> str:
+        nonlocal replaced
+        if match.group(1) is not None or replaced:
+            return match.group(0)
+        replaced = True
+        return f"{match.group(2)}{escaped_lang}{match.group(4)}"
+
+    def _replace_in_metadata(match: re.Match[str]) -> str:
+        inner = _OPF_LANG_ELEMENT_RE.sub(_replace_lang, match.group(2))
+        return f"{match.group(1)}{inner}{match.group(3)}"
+
+    updated_text = _OPF_METADATA_BLOCK_RE.sub(_replace_in_metadata, opf_text, count=1)
+    if not replaced:
+        return raw_opf
+    updated_bytes = updated_text.encode("utf-8")
+    ET.fromstring(_prepare_safe_epub_xml(updated_bytes))
+    return updated_bytes
+
+
 def _translate_epub(
     *,
     engine: TranslationEngine,
@@ -1079,20 +1122,27 @@ def _translate_epub(
             prev_src = extract_context_tail(txt)
             prev_tgt = extract_context_tail(translated)
 
-        # Register clean XHTML default namespace so output stays valid EPUB XHTML
+        # Update existing xml:lang / lang attributes on <html> and <body> so TTS apps pick the target voice
+        for el in root.iter():
+            tag = _local_tag(el)
+            if tag in {"html", "body"}:
+                if _XML_LANG_ATTR in el.attrib:
+                    el.attrib[_XML_LANG_ATTR] = resolved_tgt
+                if "lang" in el.attrib:
+                    el.attrib["lang"] = resolved_tgt
+
+        # Register clean EPUB XHTML/SVG/XLink namespaces so output avoids ns0:/ns1:/ns2: prefixes
         ET.register_namespace("", "http://www.w3.org/1999/xhtml")
+        ET.register_namespace("svg", "http://www.w3.org/2000/svg")
+        ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+        ET.register_namespace("epub", "http://www.idpf.org/2007/ops")
         xml_out = ET.tostring(root, encoding="utf-8", xml_declaration=True)
         entries[ch_path] = xml_out
 
-    # Update <dc:language> in OPF metadata to target language when present
+    # Update <dc:language> in OPF metadata in-place so <package> and opf:* prefixes stay intact
     if opf_path and opf_path in entries:
         try:
-            opf_root = ET.fromstring(_prepare_safe_epub_xml(entries[opf_path]))
-            for el in opf_root.iter():
-                if _local_tag(el) == "language":
-                    el.text = resolved_tgt
-                    break
-            entries[opf_path] = ET.tostring(opf_root, encoding="utf-8", xml_declaration=True)
+            entries[opf_path] = _update_opf_language(entries[opf_path], resolved_tgt)
         except Exception:
             pass
 

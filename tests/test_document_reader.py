@@ -400,6 +400,119 @@ class TestDocumentReader(unittest.TestCase):
             re_read = extract_document_text(filename=tr.output_filename, content=tr.output_bytes, lang_hint="sk")
             self.assertTrue(any("[SK]" in sec for sec in re_read.sections))
 
+    def test_translate_epub_preserves_opf_and_svg_namespaces_and_updates_xml_lang(self) -> None:
+        titlepage = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml" '
+            'xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en">'
+            "<head><title>Cover</title></head>"
+            '<body><div><svg xmlns="http://www.w3.org/2000/svg" version="1.1" '
+            'width="100%" height="100%" viewBox="0 0 100 100">'
+            '<image width="100" height="100" xlink:href="cover.jpeg"/>'
+            "</svg></div></body></html>"
+        )
+        ch1 = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml">'
+            "<head><title>Chapter</title></head>"
+            '<body xml:lang="en-US" lang="en-US"><p>Hello world from an EPUB book.</p></body>'
+            "</html>"
+        )
+        opf_xml = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<package xmlns="http://www.idpf.org/2007/opf" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+            'xmlns:opf="http://www.idpf.org/2007/opf" '
+            'unique-identifier="uuid_id" version="2.0">'
+            "<metadata>"
+            "<!-- <dc:language>commented</dc:language> -->"
+            '<dc:creator opf:file-as="Doe, Jane" opf:role="aut">Jane Doe</dc:creator>'
+            '<dc:identifier id="uuid_id" opf:scheme="uuid">1234</dc:identifier>'
+            "<dc:title>Sample Book</dc:title>"
+            "<dc:language>en</dc:language>"
+            "</metadata>"
+            "<manifest>"
+            '<item id="titlepage" href="titlepage.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="cover" href="cover.jpeg" media-type="image/jpeg"/>'
+            "</manifest>"
+            "<spine>"
+            '<itemref idref="titlepage"/>'
+            '<itemref idref="ch1"/>'
+            "</spine>"
+            "</package>"
+        )
+        container_xml = (
+            '<?xml version="1.0"?>'
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            "<rootfiles>"
+            '<rootfile full-path="content.opf" media-type="application/oebps-package+xml"/>'
+            "</rootfiles></container>"
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("mimetype", b"application/epub+zip", compress_type=zipfile.ZIP_STORED)
+            zf.writestr("META-INF/container.xml", container_xml.encode("utf-8"))
+            zf.writestr("content.opf", opf_xml.encode("utf-8"))
+            zf.writestr("titlepage.xhtml", titlepage.encode("utf-8"))
+            zf.writestr("text/ch1.xhtml", ch1.encode("utf-8"))
+            zf.writestr("cover.jpeg", b"\xff\xd8\xff\xd9")
+
+        class _FakeClient(OllamaClient):
+            def __init__(self) -> None:
+                super().__init__(base_url="http://127.0.0.1:11434")
+
+            def list_models(self):
+                return [
+                    ModelInfo(
+                        name="translategemma:4b",
+                        size_bytes=3_300_000_000,
+                        parameter_size="4B",
+                        quantization="Q4_K_M",
+                        family="gemma3",
+                        capabilities=("completion",),
+                        is_cloud=False,
+                        is_embedding_only=False,
+                        is_translation_specialized=True,
+                        supports_thinking=False,
+                    )
+                ]
+
+            def chat(self, model, messages, **kwargs):
+                src = messages[-1]["content"].strip().splitlines()[-1]
+                return f"[CS] {src}", {"eval_count": 5}
+
+        with tempfile.TemporaryDirectory() as td:
+            store = LocalStorage(Path(td) / "test.db")
+            engine = TranslationEngine(storage=store, ollama=_FakeClient())
+            tr = translate_document(
+                engine,
+                filename="sample.epub",
+                content=buf.getvalue(),
+                source_lang="en",
+                target_lang="cs",
+            )
+
+        with zipfile.ZipFile(io.BytesIO(tr.output_bytes), "r") as zout:
+            out_opf = zout.read("content.opf").decode("utf-8")
+            self.assertIn('<package xmlns="http://www.idpf.org/2007/opf"', out_opf)
+            self.assertNotIn("ns0:", out_opf)
+            self.assertIn('opf:file-as="Doe, Jane"', out_opf)
+            self.assertIn('opf:role="aut"', out_opf)
+            self.assertIn('opf:scheme="uuid"', out_opf)
+            self.assertIn("<!-- <dc:language>commented</dc:language> -->", out_opf)
+            self.assertIn("<dc:language>cs</dc:language>", out_opf)
+
+            out_title = zout.read("titlepage.xhtml").decode("utf-8")
+            self.assertNotRegex(out_title, r"\bns\d+:")
+            self.assertIn('xlink:href="cover.jpeg"', out_title)
+            self.assertIn('xml:lang="cs"', out_title)
+
+            out_ch = zout.read("text/ch1.xhtml").decode("utf-8")
+            self.assertNotRegex(out_ch, r"\bns\d+:")
+            self.assertIn('xml:lang="cs"', out_ch)
+            self.assertIn('lang="cs"', out_ch)
+
 
 if __name__ == "__main__":
     unittest.main()
