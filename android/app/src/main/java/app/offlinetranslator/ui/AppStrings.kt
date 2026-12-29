@@ -182,6 +182,14 @@ data class UiStrings(
     val clearHistoryDialogBody: String = "Choose whether to keep your starred ★ favorites or delete all history entries.",
     val clearHistoryKeepFavBtn: String = "Clear (keep ★)",
     val clearHistoryAllBtn: String = "Delete all",
+    // Direct Photo Scan / Upload OCR input in Translate tab
+    val scanPhotoBtn: String = "Scan photo",
+    val uploadPhotoBtn: String = "Upload photo",
+    val photoOcrTitle: String = "Photo OCR input",
+    val photoOcrRunning: String = "Running 100% offline OCR & language detection...",
+    val photoOcrEmpty: String = "No readable text detected in this photo.",
+    val cameraUnavailableToast: String = "Camera app not available on this device — use Upload photo instead.",
+    val removePhotoDesc: String = "Remove photo",
 )
 
 object AppStringsCatalog {
@@ -499,6 +507,13 @@ object AppStringsCatalog {
         clearHistoryDialogBody = "Vyberte, či chcete ponechať obľúbené (★) záznamy alebo vymazať úplne celú históriu.",
         clearHistoryKeepFavBtn = "Vymazať (ponechať ★)",
         clearHistoryAllBtn = "Vymazať všetko",
+        scanPhotoBtn = "Skenovať fotku",
+        uploadPhotoBtn = "Nahrať fotku",
+        photoOcrTitle = "Vstup z fotografie (Offline OCR)",
+        photoOcrRunning = "Spúšťam 100 % offline OCR a detekciu jazyka...",
+        photoOcrEmpty = "Na fotografii sa nepodarilo rozpoznať čitateľný text.",
+        cameraUnavailableToast = "Kamera nie je dostupná — použite Nahrať fotku z galérie.",
+        removePhotoDesc = "Odstrániť fotografiu",
     )
 
     private val cs = en.copy(
@@ -552,6 +567,13 @@ object AppStringsCatalog {
         docReaderAutoVoice = "Auto (podle jazyka)",
         docReaderInstalledVoiceLabel = "Hlas",
         clearHistoryBtn = "Smazat historii",
+        scanPhotoBtn = "Skenovat fotku",
+        uploadPhotoBtn = "Nahrát fotku",
+        photoOcrTitle = "Vstup z fotografie (Offline OCR)",
+        photoOcrRunning = "Spouštím 100% offline OCR a detekci jazyka...",
+        photoOcrEmpty = "Na fotografii se nepodařilo rozpoznat čitelný text.",
+        cameraUnavailableToast = "Fotoaparát není dostupný — použijte Nahrát fotku.",
+        removePhotoDesc = "Odebrat fotografii",
         glossaryTitle = "Slovníček pojmů",
         historySearch = "Hledat v historii...",
         recommendedModelsTitle = "Offline modely podle výkonu telefonu",

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.0 (2026-12-29)
+
+### Added
+- **📷 Direct Camera Photo Scan & Photo Upload OCR Translation (Android & Desktop)**:
+  - **Android Translate tab:** Added **📷 Scan photo** (launches the system camera privately via a cache-only `FileProvider` with **zero `CAMERA` permission required** — GrapheneOS friendly!) and **🖼️ Upload photo** (gallery picker) right inside the main Translate tab, plus **Android Share Sheet (`image/*`)** intake so photos or screenshots shared from any app open straight into offline OCR translation.
+  - **Desktop Translate tab:** Added **📷 Camera Scan** modal (`getUserMedia` local capture), **🖼️ Upload photo**, direct **`Ctrl+V` clipboard screenshot paste**, and **drag-and-drop image** input straight onto the source editor pane, powered by the new local **`POST /api/ocr/image`** endpoint.
+  - **Automatic EXIF Orientation & Two-Pass Language Identification:** Automatically corrects portrait camera EXIF rotation on Android before Tesseract 5 OCR, runs multi-pack auto-detection + targeted 2nd-pass OCR refinement when the detected language requires native diacritics/script packs, shows a thumbnail preview strip with detected language & timing, smart-flips the target language if needed, and streams the 100% offline translation immediately.
+
 ## v1.5.9 (2026-12-27)
 
 ### Fixed

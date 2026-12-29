@@ -5,11 +5,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +54,8 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Save
@@ -102,11 +107,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import app.offlinetranslator.TranslatorUiState
 import app.offlinetranslator.TranslatorViewModel
 import app.offlinetranslator.engine.DeviceTier
@@ -125,6 +134,12 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
     var langMenuOpen by remember { mutableStateOf(false) }
     var showDonateDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isScanningPhoto) {
+        if (state.isScanningPhoto) {
+            activeTab = 0
+        }
+    }
 
     if (state.showThemeOnboarding) {
         ThemeOnboardingDialog(
@@ -368,6 +383,48 @@ private fun TranslateTab(
     val context = LocalContext.current
     var showContext by remember { mutableStateOf(false) }
     var pendingMicAction by remember { mutableStateOf<String?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            vm.scanPhotoUri(uri)
+        }
+    }
+
+    val cameraCaptureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val uri = pendingCameraUri
+        val file = pendingCameraFile
+        pendingCameraUri = null
+        pendingCameraFile = null
+        if (captured && uri != null) {
+            vm.scanPhotoUri(uri, tempFileToClean = file)
+        } else {
+            try { file?.delete() } catch (_: Throwable) {}
+        }
+    }
+
+    fun launchCameraScan() {
+        try {
+            val photoFile = vm.createCameraCaptureFile()
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile,
+            )
+            pendingCameraFile = photoFile
+            pendingCameraUri = uri
+            cameraCaptureLauncher.launch(uri)
+        } catch (_: Throwable) {
+            pendingCameraUri = null
+            pendingCameraFile = null
+            Toast.makeText(context, s.cameraUnavailableToast, Toast.LENGTH_LONG).show()
+        }
+    }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -634,6 +691,34 @@ private fun TranslateTab(
             }
         }
 
+        // Direct Photo Scan (Camera) & Photo Upload (Gallery) -> 100% Offline OCR -> Auto-detect -> Translate
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton(
+                onClick = { launchCameraScan() },
+                enabled = !state.isScanningPhoto,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(s.scanPhotoBtn, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = { photoPickerLauncher.launch("image/*") },
+                enabled = !state.isScanningPhoto,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(s.uploadPhotoBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
         if (state.isLiveTranslating || state.liveTurns.isNotEmpty()) {
             Card(
                 shape = RoundedCornerShape(14.dp),
@@ -886,6 +971,85 @@ private fun SourceEditorCard(
         border = BorderStroke(1.dp, extras.cardBorder),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
+            if (state.sourcePhotoThumbnail != null || state.isScanningPhoto) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val thumb = state.sourcePhotoThumbnail
+                        if (thumb != null) {
+                            Image(
+                                bitmap = thumb.asImageBitmap(),
+                                contentDescription = s.photoOcrTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.size(56.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.PhotoCamera,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    s.photoOcrTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (state.photoOcrInfo.isNotBlank()) {
+                                Text(
+                                    state.photoOcrInfo,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (state.isScanningPhoto) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp),
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = vm::clearSourcePhoto,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = s.removePhotoDesc,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = state.sourceText,
                 onValueChange = vm::onSourceTextChange,
@@ -2505,7 +2669,7 @@ private fun ModelsTab(
                     pm.getPackageInfo(context.packageName, 0)
                 }
                 info.versionName?.takeIf { it.isNotBlank() }
-            }.getOrNull() ?: "1.5.9"
+            }.getOrNull() ?: "1.6.0"
         }
         Card(
             shape = RoundedCornerShape(12.dp),

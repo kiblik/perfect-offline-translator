@@ -88,6 +88,10 @@ data class TranslatorUiState(
     val contextNote: String = "",
     val preserveCode: Boolean = true,
     val isTranslating: Boolean = false,
+    // Direct Photo Scan / Upload OCR input in Translate tab
+    val sourcePhotoThumbnail: android.graphics.Bitmap? = null,
+    val isScanningPhoto: Boolean = false,
+    val photoOcrInfo: String = "",
     val statusLine: String = "Ready (100% offline)",
     val errorMessage: String? = null,
     val lastHistoryId: Long? = null,
@@ -214,6 +218,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val modelLoadMutex = AppRuntime.modelLoadMutex
     private var translateJob: Job? = null
+    private var photoOcrJob: Job? = null
     private var docJob: Job? = null
     private var readerJob: Job? = null
     private var readerExportJob: Job? = null
@@ -628,6 +633,128 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun onIncomingExternalImage(uri: Uri) {
+        scanPhotoUri(uri)
+    }
+
+    fun createCameraCaptureFile(): File {
+        val dir = File(getApplication<Application>().cacheDir, "camera_scans").apply { mkdirs() }
+        // Clean up any stale temporary camera captures older than 5 minutes
+        val cutoff = System.currentTimeMillis() - 5 * 60 * 1000L
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.lastModified() < cutoff) f.delete()
+        }
+        return File(dir, "scan_${System.currentTimeMillis()}.jpg")
+    }
+
+    fun clearSourcePhoto() {
+        photoOcrJob?.cancel()
+        photoOcrJob = null
+        _ui.update {
+            it.copy(
+                sourcePhotoThumbnail = null,
+                isScanningPhoto = false,
+                photoOcrInfo = "",
+            )
+        }
+    }
+
+    /**
+     * Take a scanned camera photo or uploaded gallery image as direct translation input:
+     * 100% offline Tesseract OCR -> automatic language detection -> instant translation.
+     */
+    fun scanPhotoUri(uri: Uri, tempFileToClean: File? = null) {
+        photoOcrJob?.cancel()
+        translateJob?.cancel()
+        stopSpeaking()
+        ensureModelReadyInBackground()
+
+        val cur = _ui.value
+        val s = AppStringsCatalog.resolve(cur.uiLang)
+        _ui.update {
+            it.copy(
+                isScanningPhoto = true,
+                photoOcrInfo = s.photoOcrRunning,
+                statusLine = "📷 ${s.photoOcrRunning}",
+                errorMessage = null,
+            )
+        }
+
+        photoOcrJob = viewModelScope.launch {
+            try {
+                val thumb = ocrEngine.decodeThumbnailBitmap(uri)
+                _ui.update { it.copy(sourcePhotoThumbnail = thumb) }
+
+                val res = ocrEngine.ocrAndDetectImageUri(
+                    uri = uri,
+                    langHint = _ui.value.sourceLang,
+                    targetLang = _ui.value.targetLang,
+                )
+                refreshInstalledOcrLangs()
+
+                if (res.text.isBlank()) {
+                    _ui.update {
+                        it.copy(
+                            isScanningPhoto = false,
+                            photoOcrInfo = s.photoOcrEmpty,
+                            statusLine = s.readyOffline,
+                            errorMessage = s.photoOcrEmpty,
+                        )
+                    }
+                    return@launch
+                }
+
+                val latest = _ui.value
+                val detCode = res.detectedLang
+                var resolvedTarget = latest.targetLang
+                if (latest.sourceLang == "auto" && detCode.isNotBlank() && resolvedTarget.equals(detCode, ignoreCase = true)) {
+                    resolvedTarget = if (detCode.equals("sk", ignoreCase = true)) "en" else "sk"
+                    prefs.edit().putString("target_lang", resolvedTarget).apply()
+                }
+                val detDisplay = LanguageCatalog.displayName(LanguageCatalog.find(detCode), s.code)
+                val confPct = (res.confidence * 100f).toInt().coerceIn(0, 100)
+                val infoParts = buildList {
+                    add(if (latest.sourceLang == "auto" && confPct > 0) "$detDisplay ($confPct%)" else detDisplay)
+                    add("OCR: ${res.tessLangs}")
+                    add("${res.durationMs} ms")
+                }
+                val summary = infoParts.joinToString(" • ")
+
+                _ui.update {
+                    it.copy(
+                        sourceText = res.text,
+                        detectedLang = if (it.sourceLang == "auto") detCode else null,
+                        detectedConfidence = res.confidence,
+                        targetLang = resolvedTarget,
+                        isScanningPhoto = false,
+                        photoOcrInfo = summary,
+                        statusLine = "📷 $summary",
+                        errorMessage = null,
+                    )
+                }
+
+                val ready = _ui.value
+                if (ready.activeModelPath != null || ready.installedModels.isNotEmpty() || ready.engineMode == EngineMode.PRIVATE_LAN_PC) {
+                    translate()
+                }
+            } catch (t: Throwable) {
+                val cancelled = t is kotlinx.coroutines.CancellationException
+                _ui.update {
+                    it.copy(
+                        isScanningPhoto = false,
+                        photoOcrInfo = if (cancelled) "" else (t.message ?: s.photoOcrEmpty),
+                        errorMessage = if (cancelled) it.errorMessage else (t.message ?: s.photoOcrEmpty),
+                    )
+                }
+            } finally {
+                try {
+                    tempFileToClean?.delete()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
     fun onSourceTextChange(text: String) {
         if (text.isNotBlank()) {
             ensureModelReadyInBackground()
@@ -725,6 +852,8 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearEditor() {
+        photoOcrJob?.cancel()
+        photoOcrJob = null
         cancelTranslation()
         stopSpeaking()
         _ui.update {
@@ -732,6 +861,9 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 sourceText = "",
                 translatedText = "",
                 lastTranslatedSource = "",
+                sourcePhotoThumbnail = null,
+                isScanningPhoto = false,
+                photoOcrInfo = "",
                 detectedLang = null,
                 alternatives = emptyList(),
                 nuances = emptyList(),

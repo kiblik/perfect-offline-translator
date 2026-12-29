@@ -36,7 +36,7 @@ from .documents import (
 )
 from .engine import TranslationEngine, TranslationRequest
 from .lang_detect import detect_language
-from .ocr import ocr_status
+from .ocr import ocr_and_detect_image, ocr_status
 from .ollama_client import OfflineViolationError, OllamaClient, OllamaConnectionError
 from .storage import LocalStorage
 from .stt import OfflineSttManager
@@ -76,7 +76,7 @@ def create_app(
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
         )
         # Support Chrome Private Network Access (PNA) preflights strictly for allowed local/extension origins
         origin = request.headers.get("Origin", "")
@@ -835,6 +835,50 @@ def create_app(
             return jsonify({"error": str(exc)}), 400
         except Exception as exc:
             return jsonify({"error": f"STT error: {exc}"}), 500
+
+    # ---- Direct Photo / Image Offline OCR + Language Detection ----
+
+    @app.route("/api/ocr/image", methods=["POST"])
+    def ocr_image_input() -> Response:
+        upload = request.files.get("file") or request.files.get("image")
+        if upload is None:
+            return jsonify({"error": "Missing image upload."}), 400
+        content = upload.read()
+        if not content:
+            return jsonify({"error": "Uploaded image is empty."}), 400
+        lang_hint = (
+            request.form.get("source_lang")
+            or request.form.get("lang_hint")
+            or request.form.get("lang")
+            or "auto"
+        ).strip()
+        target_lang = (request.form.get("target_lang") or "sk").strip()
+        try:
+            res = ocr_and_detect_image(content, lang_hint=lang_hint, target_lang=target_lang)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except RuntimeError as exc:
+            msg = str(exc)
+            status = 503 if "Tesseract" in msg else 500
+            return jsonify({"error": msg}), status
+        except Exception as exc:
+            return jsonify({"error": f"Photo OCR failed: {exc}"}), 500
+
+        if not res.text.strip():
+            return jsonify({"error": "No readable text detected in the photo."}), 400
+
+        det_lang = get_language(res.detected_lang)
+        return jsonify(
+            {
+                "text": res.text,
+                "detected_lang": det_lang.code,
+                "detected_name_en": det_lang.name_en,
+                "detected_name_sk": det_lang.name_sk,
+                "confidence": round(res.confidence, 3),
+                "tess_langs": res.tess_langs,
+                "duration_ms": res.duration_ms,
+            }
+        )
 
     # ---- Context Presets ----
 

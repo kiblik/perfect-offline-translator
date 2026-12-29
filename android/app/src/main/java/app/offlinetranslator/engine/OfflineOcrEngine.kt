@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -20,6 +22,14 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.coroutines.coroutineContext
+
+data class OcrScanResult(
+    val text: String,
+    val detectedLang: String,
+    val confidence: Float,
+    val tessLangs: String,
+    val durationMs: Long,
+)
 
 /**
  * 100% offline, open-source Tesseract 5 OCR engine for scanned / image-only PDFs and photos.
@@ -104,6 +114,33 @@ class OfflineOcrEngine(private val context: Context) {
         }
 
         fun tessDataUrl(tessCode: String): String = "$TESSDATA_BASE/$tessCode.traineddata"
+
+        /**
+         * Build an ordered list of Tesseract language codes (capped at 4) for fast offline OCR:
+         * explicit source language + English, or in auto mode device language + English + up to 2 extra installed packs.
+         */
+        internal fun buildAutoTessLangList(
+            langHint: String,
+            deviceLang: String,
+            installed: Set<String>,
+        ): List<String> {
+            val wanted = linkedSetOf<String>()
+            if (langHint.isNotBlank() && langHint != "auto") {
+                wanted += toTessCode(langHint)
+                wanted += "eng"
+            } else {
+                val deviceTess = toTessCode(deviceLang)
+                if (deviceTess != "eng") wanted += deviceTess
+                wanted += "eng"
+                for (extra in installed.sorted()) {
+                    if (extra !in wanted && extra != "osd") {
+                        wanted += extra
+                        if (wanted.size >= 4) break
+                    }
+                }
+            }
+            return wanted.toList()
+        }
     }
 
     fun listInstalledTessCodes(): Set<String> {
@@ -194,16 +231,9 @@ class OfflineOcrEngine(private val context: Context) {
      * Resolve Tesseract multi-language string (e.g. "slk+eng") and download missing tiny packs if network is allowed.
      */
     private suspend fun resolveOcrLangString(langHint: String): String {
-        val wanted = linkedSetOf<String>()
-        if (langHint.isNotBlank() && langHint != "auto") {
-            wanted += toTessCode(langHint)
-        } else {
-            val deviceTess = toTessCode(java.util.Locale.getDefault().language)
-            if (deviceTess != "eng") wanted += deviceTess
-        }
-        wanted += "eng"
-
         val installed = listInstalledTessCodes()
+        val wanted = buildAutoTessLangList(langHint, java.util.Locale.getDefault().language, installed)
+
         val ready = mutableListOf<String>()
         for (code in wanted) {
             if (code in installed) {
@@ -232,36 +262,38 @@ class OfflineOcrEngine(private val context: Context) {
         return ready.joinToString("+")
     }
 
-    suspend fun recognizeBitmap(bitmap: Bitmap, langHint: String = "auto"): String = withContext(Dispatchers.IO) {
-        val tessLang = resolveOcrLangString(langHint)
-        ocrMutex.withLock {
-            val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) {
-                bitmap
-            } else {
-                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+    private suspend fun runTesseractOnBitmap(bitmap: Bitmap, tessLang: String): String = ocrMutex.withLock {
+        val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) {
+            bitmap
+        } else {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        }
+        val api = TessBaseAPI()
+        try {
+            val ok = api.init(ocrRootDir.absolutePath, tessLang, TessBaseAPI.OEM_LSTM_ONLY)
+            if (!ok) {
+                error("Failed to initialize offline Tesseract OCR ($tessLang).")
             }
-            val api = TessBaseAPI()
+            api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+            api.setImage(argb)
+            val raw = api.utF8Text.orEmpty()
+            raw.replace(Regex("[ \\t]+\\n"), "\n")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim()
+        } finally {
             try {
-                val ok = api.init(ocrRootDir.absolutePath, tessLang, TessBaseAPI.OEM_LSTM_ONLY)
-                if (!ok) {
-                    error("Failed to initialize offline Tesseract OCR ($tessLang).")
-                }
-                api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
-                api.setImage(argb)
-                val raw = api.utF8Text.orEmpty()
-                raw.replace(Regex("[ \\t]+\\n"), "\n")
-                    .replace(Regex("\\n{3,}"), "\n\n")
-                    .trim()
-            } finally {
-                try {
-                    api.recycle()
-                } catch (_: Throwable) {
-                }
-                if (argb !== bitmap) {
-                    argb.recycle()
-                }
+                api.recycle()
+            } catch (_: Throwable) {
+            }
+            if (argb !== bitmap) {
+                argb.recycle()
             }
         }
+    }
+
+    suspend fun recognizeBitmap(bitmap: Bitmap, langHint: String = "auto"): String = withContext(Dispatchers.IO) {
+        val tessLang = resolveOcrLangString(langHint)
+        runTesseractOnBitmap(bitmap, tessLang)
     }
 
     /**
@@ -301,25 +333,149 @@ class OfflineOcrEngine(private val context: Context) {
             }
         }
 
-    /**
-     * Extract text from an image file (.png, .jpg, .jpeg, .webp) with OOM-safe downsampling.
-     */
-    suspend fun ocrImageUri(uri: Uri, langHint: String = "auto"): String = withContext(Dispatchers.IO) {
+    private fun readExifOrientation(uri: Uri): Int = try {
+        context.contentResolver.openInputStream(uri)?.use { inp ->
+            ExifInterface(inp).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        } ?: ExifInterface.ORIENTATION_NORMAL
+    } catch (_: Throwable) {
+        ExifInterface.ORIENTATION_NORMAL
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) bitmap.recycle()
+        return rotated
+    }
+
+    private fun decodeOrientedBitmap(uri: Uri, maxDimPx: Int = MAX_RENDER_PX): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (maxDim / sample > MAX_RENDER_PX) sample *= 2
+        while (maxDim > 0 && maxDim / sample > maxDimPx) sample *= 2
 
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bmp = context.contentResolver.openInputStream(uri)?.use {
+        val raw = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
         } ?: error("Could not decode image for offline OCR.")
+        val orientation = readExifOrientation(uri)
+        return applyExifOrientation(raw, orientation)
+    }
+
+    /** Decode a small upright thumbnail for displaying the scanned/uploaded photo in the Translate tab. */
+    suspend fun decodeThumbnailBitmap(uri: Uri, maxDimPx: Int = 480): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            decodeOrientedBitmap(uri, maxDimPx = maxDimPx)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Extract text from an image file (.png, .jpg, .jpeg, .webp) with EXIF upright correction and OOM-safe downsampling.
+     */
+    suspend fun ocrImageUri(uri: Uri, langHint: String = "auto"): String = withContext(Dispatchers.IO) {
+        val bmp = decodeOrientedBitmap(uri)
         try {
             recognizeBitmap(bmp, langHint)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /**
+     * Run 100% offline OCR on a camera scan or uploaded photo, identify its language automatically,
+     * and perform a targeted 2nd OCR pass when auto-detected language requires a specific tessdata pack.
+     */
+    suspend fun ocrAndDetectImageUri(
+        uri: Uri,
+        langHint: String = "auto",
+        targetLang: String = "sk",
+    ): OcrScanResult = withContext(Dispatchers.IO) {
+        val t0 = System.currentTimeMillis()
+        val bmp = decodeOrientedBitmap(uri)
+        try {
+            var tessLangs = resolveOcrLangString(langHint)
+            var text = runTesseractOnBitmap(bmp, tessLangs)
+            if (text.isBlank()) {
+                return@withContext OcrScanResult(
+                    text = "",
+                    detectedLang = if (langHint == "auto") "en" else langHint,
+                    confidence = 0f,
+                    tessLangs = tessLangs,
+                    durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
+                )
+            }
+
+            fun detectFromText(sample: String): Pair<String, Float> {
+                val det = LanguageDetector.detect(sample)
+                if (det.confidence < 0.45f) {
+                    val shortLang = OfflineDictionary.peekLoaded()
+                        ?.detectLanguageForShortTerm(sample, targetLang)
+                    if (shortLang != null) return shortLang to 0.90f
+                }
+                return det.code to det.confidence
+            }
+
+            var (detCode, detConf) = detectFromText(text)
+
+            // Two-pass refinement in auto mode: recover accurate diacritics/script when detected language wasn't in Pass 1
+            if ((langHint.isBlank() || langHint == "auto") && detConf >= 0.45f) {
+                val detTess = toTessCode(detCode)
+                val usedSet = tessLangs.split("+").toSet()
+                if (detTess !in usedSet) {
+                    val installed = listInstalledTessCodes()
+                    val haveDet = detTess in installed || (!NetworkGuard.isLockedDown() && runCatching {
+                        ensureTessData(detTess)
+                        true
+                    }.getOrDefault(false))
+                    if (haveDet) {
+                        val updatedInstalled = listInstalledTessCodes()
+                        val pass2Langs = if ("eng" in updatedInstalled && detTess != "eng") "$detTess+eng" else detTess
+                        runCatching {
+                            val refined = runTesseractOnBitmap(bmp, pass2Langs)
+                            if (refined.isNotBlank()) {
+                                text = refined
+                                tessLangs = pass2Langs
+                                val reDet = detectFromText(text)
+                                detCode = reDet.first
+                                detConf = reDet.second
+                            }
+                        }
+                    }
+                }
+            }
+
+            OcrScanResult(
+                text = text,
+                detectedLang = if (langHint == "auto" || langHint.isBlank()) detCode else langHint,
+                confidence = if (langHint == "auto" || langHint.isBlank()) detConf else 1.0f,
+                tessLangs = tessLangs,
+                durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
+            )
         } finally {
             bmp.recycle()
         }

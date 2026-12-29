@@ -109,6 +109,16 @@
       tts_search_ph: "Filtrovať hlasy (Slovenčina, Deutsch, Kokoro)...",
       dictate_tooltip: "Diktovať hlasom (100 % offline)",
       speak_src_tooltip: "Prečítať zdrojový text (100 % offline)",
+      photo_scan_tooltip: "Odfotiť text kamerou (100 % offline OCR → preklad)",
+      photo_upload_tooltip: "Nahrať fotografiu na OCR a preklad (100 % offline)",
+      photo_upload_btn: "🖼️ Nahrať fotku",
+      photo_input_label: "📷 Vstup z fotografie (Offline OCR)",
+      photo_ocr_running: "Spúšťam 100 % offline OCR a identifikáciu jazyka...",
+      photo_ocr_empty: "Na fotografii sa nepodarilo rozpoznať čitateľný text.",
+      camera_modal_title: "📷 Skenovať fotografiu (100 % Offline OCR)",
+      camera_modal_sub: "Namierte kameru na text, nápis alebo dokument — OCR, rozpoznanie jazyka aj preklad bežia 100 % lokálne.",
+      camera_capture_btn: "📸 Odfotiť a preložiť",
+      camera_unavailable: "Kamera nie je dostupná alebo nemá povolenie — môžete nahrať fotografiu zo súboru nižšie.",
       no_local_model: "(Žiadny lokálny model)",
       stopped_by_user: "Zastavené používateľom",
       ollama_offline_msg: "Lokálny Ollama server nebeží na 127.0.0.1:11434. Nainštalujte Ollama (https://ollama.com/download) alebo spustite v termináli: ollama serve",
@@ -250,6 +260,16 @@
       tts_search_ph: "Filter voices (English, Slovak, German, Kokoro)...",
       dictate_tooltip: "Dictate by voice (100% offline)",
       speak_src_tooltip: "Read source text aloud (100% offline)",
+      photo_scan_tooltip: "Scan photo with camera (100% offline OCR → translate)",
+      photo_upload_tooltip: "Upload photo to OCR & translate (100% offline)",
+      photo_upload_btn: "🖼️ Upload photo",
+      photo_input_label: "📷 Photo OCR input",
+      photo_ocr_running: "Running 100% offline OCR & language detection...",
+      photo_ocr_empty: "No readable text detected in the photo.",
+      camera_modal_title: "📷 Scan Photo (100% Offline OCR)",
+      camera_modal_sub: "Point your camera at text, a sign, or a document — OCR, language detection, and translation run 100% locally.",
+      camera_capture_btn: "📸 Capture & Translate",
+      camera_unavailable: "Camera is unavailable or permission was denied — you can upload a photo from disk below.",
       no_local_model: "(No local model installed)",
       stopped_by_user: "Stopped by user",
       ollama_offline_msg: "Local Ollama server is not running on 127.0.0.1:11434. Install Ollama (https://ollama.com/download) or start it with: ollama serve",
@@ -353,6 +373,9 @@
     dictateSession: null,
     liveTurns: [],
     ttsPlayingForLiveMute: false,
+    sourcePhotoUrl: null,
+    cameraStream: null,
+    isScanningPhoto: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -2180,6 +2203,7 @@
     $("fav-btn").classList.add("hidden");
     $("translation-telemetry").innerHTML = `<span class="muted">${t("ready_status")}</span>`;
     state.lastResult = null;
+    clearSourcePhoto();
     updateCounts();
   });
 
@@ -3265,6 +3289,247 @@
     window.addEventListener("focus", sendPing);
     window.addEventListener("pagehide", sendBye);
     window.addEventListener("beforeunload", sendBye);
+  }
+
+  // ---- Direct Photo Scan / Upload / Paste -> 100% Offline OCR -> Auto-Detect -> Translate ----
+
+  function clearSourcePhoto() {
+    if (state.sourcePhotoUrl) {
+      try { URL.revokeObjectURL(state.sourcePhotoUrl); } catch (_) {}
+      state.sourcePhotoUrl = null;
+    }
+    const bar = $("source-photo-bar");
+    const thumb = $("source-photo-thumb");
+    const status = $("source-photo-status");
+    const input = $("photo-file-input");
+    if (thumb) thumb.removeAttribute("src");
+    if (status) status.textContent = "";
+    if (bar) bar.classList.add("hidden");
+    if (input) input.value = "";
+  }
+
+  function stopCameraStream() {
+    if (state.cameraStream) {
+      try {
+        state.cameraStream.getTracks().forEach((tr) => tr.stop());
+      } catch (_) {}
+      state.cameraStream = null;
+    }
+    const video = $("camera-video");
+    if (video) video.srcObject = null;
+  }
+
+  function closeCameraModal() {
+    stopCameraStream();
+    const modal = $("camera-modal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  async function openCameraModal() {
+    const modal = $("camera-modal");
+    const video = $("camera-video");
+    const errEl = $("camera-error");
+    const capBtn = $("camera-capture-btn");
+    if (!modal || !video) return;
+
+    stopCameraStream();
+    if (errEl) {
+      errEl.textContent = "";
+      errEl.classList.add("hidden");
+    }
+    if (capBtn) capBtn.disabled = true;
+    modal.classList.remove("hidden");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (errEl) {
+        errEl.textContent = t("camera_unavailable");
+        errEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      state.cameraStream = stream;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      if (capBtn) capBtn.disabled = false;
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = `${t("camera_unavailable")} (${err && err.message ? err.message : "camera"})`;
+        errEl.classList.remove("hidden");
+      }
+    }
+  }
+
+  async function processPhotoInput(fileOrBlob, filename = "photo.jpg") {
+    if (!fileOrBlob || state.isScanningPhoto) return;
+    state.isScanningPhoto = true;
+
+    if (state.sourcePhotoUrl) {
+      try { URL.revokeObjectURL(state.sourcePhotoUrl); } catch (_) {}
+    }
+    state.sourcePhotoUrl = URL.createObjectURL(fileOrBlob);
+
+    const bar = $("source-photo-bar");
+    const thumb = $("source-photo-thumb");
+    const status = $("source-photo-status");
+    const title = $("source-photo-title");
+    if (thumb) thumb.src = state.sourcePhotoUrl;
+    if (title) title.textContent = t("photo_input_label");
+    if (status) status.textContent = t("photo_ocr_running");
+    if (bar) bar.classList.remove("hidden");
+    $("translation-telemetry").textContent = t("photo_ocr_running");
+
+    const fd = new FormData();
+    fd.append("file", fileOrBlob, filename || "photo.jpg");
+    fd.append("source_lang", $("source-lang").value);
+    fd.append("target_lang", $("target-lang").value);
+
+    try {
+      const resp = await fetch("/api/ocr/image", { method: "POST", body: fd });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      }
+      const extracted = (data.text || "").trim();
+      if (!extracted) {
+        throw new Error(t("photo_ocr_empty"));
+      }
+
+      $("source-text").value = extracted;
+      updateCounts();
+
+      const detCode = data.detected_lang || "";
+      const detName = state.uiLang === "sk" ? (data.detected_name_sk || detCode) : (data.detected_name_en || detCode);
+      const confPct = Math.round((data.confidence || 0) * 100);
+
+      if ($("source-lang").value === "auto" && detCode) {
+        state.detectedLang = detCode;
+        const badge = $("detected-badge");
+        if (badge) {
+          badge.textContent = confPct > 0 ? `${detName} (${confPct}%)` : detName;
+          badge.classList.remove("hidden");
+        }
+        // Smart target auto-switch if detected photo language matches current target
+        if ($("target-lang").value === detCode) {
+          $("target-lang").value = detCode === "sk" ? "en" : "sk";
+          updateDocSummary();
+        }
+      }
+
+      const metaParts = [];
+      if (detName) metaParts.push(confPct > 0 ? `${detName} (${confPct}%)` : detName);
+      if (data.tess_langs) metaParts.push(`OCR: ${data.tess_langs}`);
+      if (data.duration_ms) metaParts.push(`${data.duration_ms} ms`);
+      if (status) status.textContent = metaParts.join(" • ");
+
+      await translateNow({ fromRealtime: false });
+    } catch (err) {
+      const msg = (err && err.message) || t("photo_ocr_empty");
+      if (status) status.textContent = `⚠️ ${msg}`;
+      $("translation-telemetry").textContent = `⚠️ ${msg}`;
+      showToast(msg);
+    } finally {
+      state.isScanningPhoto = false;
+    }
+  }
+
+  function captureCameraFrame() {
+    const video = $("camera-video");
+    const canvas = $("camera-canvas");
+    if (!video || !canvas || !video.videoWidth || !video.videoHeight) return;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        closeCameraModal();
+        if (blob) {
+          processPhotoInput(blob, "camera-scan.jpg");
+        }
+      },
+      "image/jpeg",
+      0.92
+    );
+  }
+
+  const photoUploadBtn = $("photo-upload-btn");
+  const photoFileInput = $("photo-file-input");
+  const photoCameraBtn = $("photo-camera-btn");
+  const photoClearBtn = $("source-photo-clear-btn");
+  const cameraCloseBtn = $("camera-close-btn");
+  const cameraCaptureBtn = $("camera-capture-btn");
+  const cameraUploadFallbackBtn = $("camera-upload-fallback-btn");
+  const cameraModal = $("camera-modal");
+  const sourcePane = $("source-pane");
+
+  if (photoUploadBtn && photoFileInput) {
+    photoUploadBtn.addEventListener("click", () => photoFileInput.click());
+    photoFileInput.addEventListener("change", () => {
+      const f = photoFileInput.files && photoFileInput.files[0];
+      if (f) processPhotoInput(f, f.name);
+      photoFileInput.value = "";
+    });
+  }
+  if (photoCameraBtn) photoCameraBtn.addEventListener("click", openCameraModal);
+  if (photoClearBtn) photoClearBtn.addEventListener("click", clearSourcePhoto);
+  if (cameraCloseBtn) cameraCloseBtn.addEventListener("click", closeCameraModal);
+  if (cameraCaptureBtn) cameraCaptureBtn.addEventListener("click", captureCameraFrame);
+  if (cameraUploadFallbackBtn && photoFileInput) {
+    cameraUploadFallbackBtn.addEventListener("click", () => {
+      closeCameraModal();
+      photoFileInput.click();
+    });
+  }
+  if (cameraModal) {
+    cameraModal.addEventListener("click", (ev) => {
+      if (ev.target === cameraModal) closeCameraModal();
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && cameraModal && !cameraModal.classList.contains("hidden")) {
+      closeCameraModal();
+    }
+  });
+
+  // Allow pasting a screenshot (Ctrl+V) or dropping a photo directly onto the Source Pane
+  $("source-text").addEventListener("paste", (ev) => {
+    const items = ev.clipboardData && ev.clipboardData.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.kind === "file" && it.type && it.type.startsWith("image/")) {
+        const file = it.getAsFile();
+        if (file) {
+          ev.preventDefault();
+          processPhotoInput(file, file.name || "clipboard-image.png");
+          return;
+        }
+      }
+    }
+  });
+
+  if (sourcePane) {
+    sourcePane.addEventListener("dragover", (ev) => {
+      if (ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files")) {
+        ev.preventDefault();
+        sourcePane.classList.add("photo-dragover");
+      }
+    });
+    sourcePane.addEventListener("dragleave", () => sourcePane.classList.remove("photo-dragover"));
+    sourcePane.addEventListener("drop", (ev) => {
+      sourcePane.classList.remove("photo-dragover");
+      const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (file && ((file.type && file.type.startsWith("image/")) || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name))) {
+        ev.preventDefault();
+        processPhotoInput(file, file.name);
+      }
+    });
   }
 
   // Quick-Translate Popup Mode (?quick=1&text=...) used by Ctrl+C+C & OS Highlight shortcuts

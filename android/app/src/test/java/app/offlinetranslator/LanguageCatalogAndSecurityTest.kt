@@ -383,4 +383,18 @@ class LanguageCatalogAndSecurityTest {
         assertTrue(serialized.contains("""lang="cs""""))
         assertTrue(!serialized.contains("en-US"))
     }
+
+    @Test
+    fun photoOcrAutoTessLangSelectionRespectsHintAndCapsAtFour() {
+        val ocr = app.offlinetranslator.engine.OfflineOcrEngine
+        assertEquals(
+            listOf("deu", "eng"),
+            ocr.buildAutoTessLangList("de", "sk", setOf("slk", "eng", "deu", "fra", "osd")),
+        )
+        val autoList = ocr.buildAutoTessLangList("auto", "sk", setOf("slk", "eng", "ces", "deu", "fra", "osd"))
+        assertEquals(4, autoList.size)
+        assertEquals("slk", autoList[0])
+        assertEquals("eng", autoList[1])
+        assertTrue("osd" !in autoList)
+    }
 }
