@@ -45,6 +45,7 @@ class OfflineOcrEngine(private val context: Context) {
     private val tag = "OfflineOcrEngine"
     val ocrRootDir: File = File(context.filesDir, "ocr").apply { mkdirs() }
     val tessDataDir: File = File(ocrRootDir, "tessdata").apply { mkdirs() }
+    private val neuralOcr = NeuralOcrEngine(context)
     private val ocrMutex = Mutex()
 
     companion object {
@@ -170,6 +171,7 @@ class OfflineOcrEngine(private val context: Context) {
      * so offline OCR works immediately even when the device is 100% air-gapped (GrapheneOS Network revoked).
      */
     fun ensureBundledTessData() {
+        runCatching { neuralOcr.ensureBundledModels() }
         val assetNames = try {
             context.assets.list(BUNDLED_ASSETS_DIR)
         } catch (_: Throwable) {
@@ -1008,10 +1010,17 @@ class OfflineOcrEngine(private val context: Context) {
 
     /**
      * Extract text from an image file (.png, .jpg, .jpeg, .webp) with EXIF upright correction and OOM-safe downsampling.
+     * Uses Apache-2.0 PP-OCRv5 neural scene-text OCR first for Latin/Auto photos, falling back to Tesseract 5.
      */
     suspend fun ocrImageUri(uri: Uri, langHint: String = "auto"): String = withContext(Dispatchers.IO) {
         val bmp = decodeOrientedBitmap(uri)
         try {
+            if (NeuralOcrEngine.supportsLangHint(langHint)) {
+                val neural = neuralOcr.recognizeBitmap(bmp)
+                if (neural != null && neural.text.isNotBlank() && neural.meanConfidence >= 0.55f) {
+                    return@withContext neural.text
+                }
+            }
             recognizeBitmap(bmp, langHint)
         } finally {
             bmp.recycle()
@@ -1020,7 +1029,8 @@ class OfflineOcrEngine(private val context: Context) {
 
     /**
      * Run 100% offline OCR on a camera scan or uploaded photo, identify its language automatically,
-     * and perform a targeted 2nd OCR pass when auto-detected language requires a specific tessdata pack.
+     * using PP-OCRv5 neural scene-text OCR (handles tilted cards, stylized fonts, shadows & colorful backgrounds)
+     * with automatic Tesseract 5 fallback + 2nd-pass refinement for non-Latin scripts.
      */
     suspend fun ocrAndDetectImageUri(
         uri: Uri,
@@ -1030,18 +1040,6 @@ class OfflineOcrEngine(private val context: Context) {
         val t0 = System.currentTimeMillis()
         val bmp = decodeOrientedBitmap(uri)
         try {
-            var tessLangs = resolveOcrLangString(langHint, targetLang)
-            var text = runTesseractOnBitmap(bmp, tessLangs)
-            if (text.isBlank()) {
-                return@withContext OcrScanResult(
-                    text = "",
-                    detectedLang = if (langHint == "auto") "en" else langHint,
-                    confidence = 0f,
-                    tessLangs = tessLangs,
-                    durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
-                )
-            }
-
             fun detectFromText(sample: String): Pair<String, Float> {
                 val det = LanguageDetector.detect(sample)
                 if (det.confidence < 0.45f) {
@@ -1050,6 +1048,62 @@ class OfflineOcrEngine(private val context: Context) {
                     if (shortLang != null) return shortLang to 0.90f
                 }
                 return det.code to det.confidence
+            }
+
+            // Primary camera-grade engine: Apache-2.0 PP-OCRv5 Mobile neural scene-text OCR
+            var neuralBest: NeuralOcrOutput? = null
+            if (NeuralOcrEngine.supportsLangHint(langHint)) {
+                neuralBest = neuralOcr.recognizeBitmap(bmp)
+                if (neuralBest != null && neuralBest.text.isNotBlank()) {
+                    val neuralAlnum = ImagePrep.countAlnum(neuralBest.text)
+                    val strongNeural = neuralAlnum >= 3 && neuralBest.meanConfidence >= 0.65f
+                    if (strongNeural) {
+                        val (detCode, detConf) = detectFromText(neuralBest.text)
+                        return@withContext OcrScanResult(
+                            text = neuralBest.text,
+                            detectedLang = if (langHint == "auto" || langHint.isBlank()) detCode else langHint,
+                            confidence = if (langHint == "auto" || langHint.isBlank()) detConf else 1.0f,
+                            tessLangs = "PP-OCRv5",
+                            durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
+                        )
+                    }
+                }
+            }
+
+            // Fallback / non-Latin script path: illumination-flattened multi-PSM Tesseract 5
+            var tessLangs = ""
+            var text = ""
+            try {
+                tessLangs = resolveOcrLangString(langHint, targetLang)
+                text = runTesseractOnBitmap(bmp, tessLangs)
+            } catch (t: Throwable) {
+                if (neuralBest == null || neuralBest.text.isBlank()) throw t
+            }
+
+            // If Tesseract returned empty or weaker text than a weak neural hit, keep the neural hit
+            if (neuralBest != null && neuralBest.text.isNotBlank()) {
+                val nAlnum = ImagePrep.countAlnum(neuralBest.text)
+                val tAlnum = ImagePrep.countAlnum(text)
+                if (text.isBlank() || (nAlnum >= tAlnum && neuralBest.meanConfidence >= 0.55f)) {
+                    val (detCode, detConf) = detectFromText(neuralBest.text)
+                    return@withContext OcrScanResult(
+                        text = neuralBest.text,
+                        detectedLang = if (langHint == "auto" || langHint.isBlank()) detCode else langHint,
+                        confidence = if (langHint == "auto" || langHint.isBlank()) detConf else 1.0f,
+                        tessLangs = "PP-OCRv5",
+                        durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
+                    )
+                }
+            }
+
+            if (text.isBlank()) {
+                return@withContext OcrScanResult(
+                    text = "",
+                    detectedLang = if (langHint == "auto") "en" else langHint,
+                    confidence = 0f,
+                    tessLangs = tessLangs.ifBlank { "PP-OCRv5" },
+                    durationMs = (System.currentTimeMillis() - t0).coerceAtLeast(1L),
+                )
             }
 
             var (detCode, detConf) = detectFromText(text)

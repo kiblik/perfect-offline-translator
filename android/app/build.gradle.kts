@@ -18,8 +18,8 @@ android {
         applicationId = "app.offlinetranslator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.6.2"
+        versionCode = 21
+        versionName = "1.6.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,6 +65,7 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
+            pickFirsts += listOf("lib/x86/libonnxruntime.so")
         }
     }
 }
@@ -105,8 +106,11 @@ dependencies {
     // Pure-Android offline PDF text extraction (supports large PDFs up to 150 MB)
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
-    // 100% open-source offline Tesseract 5 OCR for scanned image-only PDFs & photos (works on GrapheneOS, zero Play Services)
+    // 100% open-source offline Tesseract 5 OCR for scanned image-only PDFs & 55-language fallback
     implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
+
+    // 100% open-source offline ONNX Runtime for Apache-2.0 PP-OCRv5 neural scene-text camera OCR (zero Play Services)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 
     // Pure-Java offline QR code matrix encoder for Donate modal (zero network)
     implementation("com.google.zxing:core:3.5.3")
@@ -197,6 +201,58 @@ val ensureBundledOcrTessdata by tasks.registering {
     }
 }
 
+val bundledNeuralOcrSpecs = listOf(
+    Triple(
+        "det.onnx",
+        "https://huggingface.co/ogkalu/ppocr-v5-onnx/resolve/main/ch_PP-OCRv5_mobile_det.onnx",
+        "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+    ),
+    Triple(
+        "latin_rec.onnx",
+        "https://huggingface.co/ogkalu/ppocr-v5-onnx/resolve/main/latin_PP-OCRv5_rec_mobile_infer.onnx",
+        "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+    ),
+    Triple(
+        "latin_dict.txt",
+        "https://huggingface.co/ogkalu/ppocr-v5-onnx/resolve/main/ppocrv5_latin_dict.txt",
+        "3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff",
+    ),
+)
+
+val ensureBundledNeuralOcr by tasks.registering {
+    val ocrDir = layout.projectDirectory.dir("src/main/assets/ppocrv5").asFile
+    outputs.files(bundledNeuralOcrSpecs.map { File(ocrDir, it.first) })
+    doLast {
+        fun sha256(f: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { inp ->
+                val buf = ByteArray(65536)
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        ocrDir.mkdirs()
+        for ((name, url, expectedSha) in bundledNeuralOcrSpecs) {
+            val dest = File(ocrDir, name)
+            if (dest.exists() && sha256(dest) == expectedSha) continue
+            val tmp = File(ocrDir, "$name.tmp")
+            URI(url).toURL().openStream().use { inp ->
+                tmp.outputStream().use { out -> inp.copyTo(out) }
+            }
+            val actual = sha256(tmp)
+            if (actual != expectedSha) {
+                tmp.delete()
+                error("Bundled PP-OCRv5 $name SHA-256 mismatch: expected $expectedSha, got $actual")
+            }
+            tmp.renameTo(dest)
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(ensureSherpaOnnxAar, ensureBundledOcrTessdata)
+    dependsOn(ensureSherpaOnnxAar, ensureBundledOcrTessdata, ensureBundledNeuralOcr)
 }

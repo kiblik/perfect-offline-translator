@@ -445,5 +445,33 @@ class LanguageCatalogAndSecurityTest {
         assertEquals(80, dw)
         assertEquals(60, dh)
         assertEquals(dw * dh, ds.size)
+
+        // Verify PP-OCRv5 NeuralOcrEngine language support, CTC greedy decoding, and box reading-order clustering
+        val neural = app.offlinetranslator.engine.NeuralOcrEngine
+        assertTrue(neural.supportsLangHint("auto"))
+        assertTrue(neural.supportsLangHint("sk"))
+        assertTrue(neural.supportsLangHint("de"))
+        assertTrue(!neural.supportsLangHint("ar"))
+        assertTrue(!neural.supportsLangHint("ja"))
+
+        val charset = listOf("", "A", "č", "o", " ")
+        // Timesteps: A, A (collapsed), blank, č, o
+        val probs = floatArrayOf(
+            0.05f, 0.90f, 0.02f, 0.02f, 0.01f,
+            0.05f, 0.88f, 0.03f, 0.02f, 0.02f,
+            0.95f, 0.01f, 0.02f, 0.01f, 0.01f,
+            0.02f, 0.02f, 0.92f, 0.02f, 0.02f,
+            0.02f, 0.01f, 0.02f, 0.93f, 0.02f,
+        )
+        val (decoded, conf) = neural.decodeCtc(probs, seqLen = 5, numClasses = 5, charset = charset)
+        assertEquals("Ačo", decoded)
+        assertTrue(conf > 0.85f)
+
+        val probMap = FloatArray(100 * 60)
+        for (y in 10..18) for (x in 15..55) probMap[y * 100 + x] = 0.92f
+        for (y in 36..44) for (x in 20..70) probMap[y * 100 + x] = 0.88f
+        val rows = neural.extractOrientedBoxes(probMap, 100, 60, 1000, 600)
+        assertEquals(2, rows.size)
+        assertTrue(rows[0][0].centerYOrig < rows[1][0].centerYOrig)
     }
 }

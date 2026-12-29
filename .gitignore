@@ -21,6 +21,7 @@ android/build/
 android/app/build/
 android/app/libs/*.aar
 android/app/src/main/assets/tessdata/*.traineddata
+android/app/src/main/assets/ppocrv5/
 android/.idea/
 *.apk
 *.aab

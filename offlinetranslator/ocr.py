@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
+import math
 import re
 import shutil
 import subprocess
@@ -79,6 +81,31 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 MAX_OCR_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MB limit for instant photo OCR input
 MAX_TESSDATA_BYTES = 40 * 1024 * 1024  # 40 MB safety cap per tessdata file
 LOCAL_TESSDATA_DIR = DATA_DIR / "tessdata"
+LOCAL_PPOCRV5_DIR = DATA_DIR / "ppocrv5"
+_PPOCRV5_SPECS = (
+    (
+        "det.onnx",
+        "https://huggingface.co/ogkalu/ppocr-v5-onnx/resolve/main/ch_PP-OCRv5_mobile_det.onnx",
+        "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+    ),
+    (
+        "latin_rec.onnx",
+        "https://huggingface.co/ogkalu/ppocr-v5-onnx/resolve/main/latin_PP-OCRv5_rec_mobile_infer.onnx",
+        "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+    ),
+    (
+        "latin_dict.txt",
+        "https://huggingface.co/ogkalu/ppocr-v5-onnx/resolve/main/ppocrv5_latin_dict.txt",
+        "3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff",
+    ),
+)
+_PPOCRV5_LATIN_LANGS = {
+    "auto", "en", "sk", "cs", "de", "fr", "fr-CA", "es", "es-MX", "it",
+    "pl", "hu", "pt", "pt-BR", "nl", "sv", "no", "da", "fi", "ro",
+    "hr", "sr", "sl", "tr", "lt", "lv", "et", "ca", "is", "id",
+    "fil", "sw", "vi",
+}
+_PPOCRV5_SESSIONS: dict[str, Any] = {}
 _TESSDATA_MIRRORS = (
     "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/{code}.traineddata",
     "https://github.com/tesseract-ocr/tessdata_fast/raw/main/{code}.traineddata",
@@ -572,6 +599,226 @@ def _detect_ocr_language(text: str, target_lang: str) -> tuple[str, float]:
     return det.code, det.confidence
 
 
+def _supports_ppocrv5_lang(lang_hint: str) -> bool:
+    clean = (lang_hint or "").strip()
+    if not clean or clean.lower() == "auto":
+        return True
+    return clean in _PPOCRV5_LATIN_LANGS or clean.split("-")[0].lower() in _PPOCRV5_LATIN_LANGS
+
+
+def ensure_local_ppocrv5(*, allow_download: bool = True, model_dir: Path | None = None) -> Path | None:
+    """Ensure SHA-256 verified Apache-2.0 PP-OCRv5 mobile ONNX models exist locally when optional onnxruntime is present."""
+    d = model_dir or LOCAL_PPOCRV5_DIR
+    all_present = all((d / fname).is_file() and (d / fname).stat().st_size > 500 for fname, _, _ in _PPOCRV5_SPECS)
+    if all_present:
+        return d
+    if not allow_download:
+        return None
+    d.mkdir(parents=True, exist_ok=True)
+    for fname, url, expected_sha in _PPOCRV5_SPECS:
+        dest = d / fname
+        if dest.is_file() and dest.stat().st_size > 500:
+            continue
+        tmp = d / f"{fname}.part"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "PerfectOfflineTranslator/1.6"})
+            h = hashlib.sha256()
+            written = 0
+            with urllib.request.urlopen(req, timeout=30) as resp, tmp.open("wb") as fh:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > MAX_TESSDATA_BYTES:
+                        raise ValueError("PP-OCRv5 file exceeds safety size cap.")
+                    h.write(chunk)
+                    fh.write(chunk)
+            if h.hexdigest() != expected_sha:
+                tmp.unlink(missing_ok=True)
+                return None
+            tmp.replace(dest)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            return None
+    return d
+
+
+def _run_ppocrv5_on_bytes(
+    image_bytes: bytes,
+    *,
+    allow_download: bool = True,
+    model_dir: Path | None = None,
+) -> tuple[str, float] | None:
+    """Optional Apache-2.0 PP-OCRv5 neural scene-text OCR when onnxruntime + numpy + Pillow are installed."""
+    try:
+        import numpy as np
+        import onnxruntime as ort
+        from PIL import Image, ImageOps
+    except ImportError:
+        return None
+
+    mdir = ensure_local_ppocrv5(allow_download=allow_download, model_dir=model_dir)
+    if mdir is None:
+        return None
+
+    cache_key = str(mdir)
+    cached = _PPOCRV5_SESSIONS.get(cache_key)
+    try:
+        if cached is None:
+            det_sess = ort.InferenceSession(str(mdir / "det.onnx"), providers=["CPUExecutionProvider"])
+            rec_sess = ort.InferenceSession(str(mdir / "latin_rec.onnx"), providers=["CPUExecutionProvider"])
+            raw_chars = (
+                rec_sess.get_modelmeta().custom_metadata_map.get("character", "").splitlines()
+                or (mdir / "latin_dict.txt").read_text(encoding="utf-8").splitlines()
+            )
+            charset = [""] + [c for c in raw_chars if c] + [" "]
+            cached = (det_sess, rec_sess, charset)
+            _PPOCRV5_SESSIONS[cache_key] = cached
+        det_sess, rec_sess, charset = cached
+
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes)))
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            im = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba).convert("RGB")
+        else:
+            im = im.convert("RGB")
+
+        orig_w, orig_h = im.size
+        max_side = max(orig_w, orig_h)
+        target = 640 if max_side < 320 else min(960, max_side)
+        scale = target / max_side
+        rw = max(32, int(round((orig_w * scale) / 32.0)) * 32)
+        rh = max(32, int(round((orig_h * scale) / 32.0)) * 32)
+        arr = np.asarray(im.resize((rw, rh), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+        bgr = arr[:, :, ::-1]
+        norm = (bgr - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
+        prob = det_sess.run(None, {det_sess.get_inputs()[0].name: np.transpose(norm, (2, 0, 1))[None]})[0][0, 0]
+
+        mask = prob > 0.30
+        visited = np.zeros_like(mask, dtype=np.uint8)
+        boxes: list[tuple[Any, ...]] = []
+        H, W = mask.shape
+        ys, xs = np.nonzero(mask)
+        for sy, sx in zip(ys.tolist(), xs.tolist()):
+            if visited[sy, sx]:
+                continue
+            stack = [(sy, sx)]
+            visited[sy, sx] = 1
+            pts_x: list[int] = []
+            pts_y: list[int] = []
+            psum = 0.0
+            while stack:
+                cy, cx = stack.pop()
+                pts_x.append(cx)
+                pts_y.append(cy)
+                psum += float(prob[cy, cx])
+                for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < H and 0 <= nx < W and mask[ny, nx] and not visited[ny, nx]:
+                        visited[ny, nx] = 1
+                        stack.append((ny, nx))
+            area = len(pts_x)
+            if area < 12 or psum / area < 0.50:
+                continue
+            px = np.array(pts_x, np.float32)
+            py = np.array(pts_y, np.float32)
+            mx, my = float(px.mean()), float(py.mean())
+            dx_a = px - mx
+            dy_a = py - my
+            angle = 0.5 * math.atan2(2.0 * float((dx_a * dy_a).mean()), float((dx_a * dx_a).mean()) - float((dy_a * dy_a).mean()))
+            ca, sa = math.cos(angle), math.sin(angle)
+            u = dx_a * ca + dy_a * sa
+            v = -dx_a * sa + dy_a * ca
+            if (v.max() - v.min()) > (u.max() - u.min()) * 1.3:
+                angle += math.pi / 2.0
+            while angle > math.pi / 2.0:
+                angle -= math.pi
+            while angle <= -math.pi / 2.0:
+                angle += math.pi
+            ca, sa = math.cos(angle), math.sin(angle)
+            u = dx_a * ca + dy_a * sa
+            v = -dx_a * sa + dy_a * ca
+            umin, umax, vmin, vmax = float(u.min()), float(u.max()), float(v.min()), float(v.max())
+            bh = max(2.0, vmax - vmin + 1.0)
+            u0, u1 = umin - bh * 0.65, umax + bh * 0.65
+            v0, v1 = vmin - bh * 0.65, vmax + bh * 0.65
+            sx_inv = orig_w / float(rw)
+            sy_inv = orig_h / float(rh)
+            boxes.append((my * sy_inv, mx * sx_inv, bh * sy_inv, mx, my, angle, u0, u1, v0, v1, sx_inv, sy_inv))
+            if len(boxes) >= 300:
+                break
+
+        if not boxes:
+            return "", 0.0
+
+        boxes.sort(key=lambda b: b[0])
+        rows: list[list[tuple[Any, ...]]] = []
+        for b in boxes:
+            placed = False
+            for row in rows:
+                avg_y = sum(x[0] for x in row) / len(row)
+                avg_h = sum(x[2] for x in row) / len(row)
+                if abs(b[0] - avg_y) < avg_h * 0.60:
+                    row.append(b)
+                    placed = True
+                    break
+            if not placed:
+                rows.append([b])
+
+        orig_arr = np.asarray(im, dtype=np.float32)
+        rec_in_name = rec_sess.get_inputs()[0].name
+        out_lines: list[str] = []
+        confs_all: list[float] = []
+        for row in rows:
+            row.sort(key=lambda b: b[1])
+            row_texts: list[str] = []
+            for (_, _, _, mx, my, angle, u0, u1, v0, v1, sx_inv, sy_inv) in row:
+                ca, sa = math.cos(angle), math.sin(angle)
+                crop_w = max(8, int(round((u1 - u0) * sx_inv)))
+                crop_h = max(8, int(round((v1 - v0) * sy_inv)))
+                rec_h = 48
+                rec_w = max(16, min(2048, int(round(crop_w * (rec_h / float(crop_h))))))
+                us = np.linspace(u0, u1, rec_w, dtype=np.float32)[None, :]
+                vs = np.linspace(v0, v1, rec_h, dtype=np.float32)[:, None]
+                xs_o = np.clip((mx + us * ca - vs * sa) * sx_inv, 0, orig_w - 1.001)
+                ys_o = np.clip((my + us * sa + vs * ca) * sy_inv, 0, orig_h - 1.001)
+                x0 = xs_o.astype(np.int32)
+                y0 = ys_o.astype(np.int32)
+                wx = (xs_o - x0)[:, :, None]
+                wy = (ys_o - y0)[:, :, None]
+                crop = (
+                    orig_arr[y0, x0] * (1 - wx) * (1 - wy)
+                    + orig_arr[y0, x0 + 1] * wx * (1 - wy)
+                    + orig_arr[y0 + 1, x0] * (1 - wx) * wy
+                    + orig_arr[y0 + 1, x0 + 1] * wx * wy
+                )
+                crop_bgr = (crop[:, :, ::-1] / 255.0 - 0.5) / 0.5
+                probs = rec_sess.run(None, {rec_in_name: np.transpose(crop_bgr, (2, 0, 1))[None].astype(np.float32)})[0][0]
+                idxs = np.argmax(probs, axis=1)
+                confs = np.max(probs, axis=1)
+                chars: list[str] = []
+                cl: list[float] = []
+                prev = -1
+                for idx, cf in zip(idxs.tolist(), confs.tolist()):
+                    if idx != 0 and idx != prev and idx < len(charset):
+                        chars.append(charset[idx])
+                        cl.append(cf)
+                    prev = idx
+                txt = "".join(chars).strip()
+                mc = float(np.mean(cl)) if cl else 0.0
+                if txt and mc >= 0.45:
+                    row_texts.append(txt)
+                    confs_all.append(mc)
+            if row_texts:
+                out_lines.append(" ".join(row_texts))
+
+        mean_conf = (sum(confs_all) / len(confs_all)) if confs_all else 0.0
+        return "\n".join(out_lines).strip(), mean_conf
+    except Exception:
+        return None
+
+
 def ocr_and_detect_image(
     image_bytes: bytes,
     *,
@@ -587,15 +834,41 @@ def ocr_and_detect_image(
     if not is_valid_image_bytes(image_bytes):
         raise ValueError("Unsupported image format. Please use PNG, JPEG, WebP, BMP, or TIFF.")
 
+    t0 = time.monotonic()
+
+    # Prefer optional Apache-2.0 PP-OCRv5 neural scene-text OCR when onnxruntime is installed
+    neural_hit: tuple[str, float] | None = None
+    if _supports_ppocrv5_lang(lang_hint):
+        neural_hit = _run_ppocrv5_on_bytes(image_bytes, allow_download=allow_download)
+        if neural_hit is not None and neural_hit[0] and _count_alnum(neural_hit[0]) >= 3 and neural_hit[1] >= 0.65:
+            det_code, det_conf = _detect_ocr_language(neural_hit[0], target_lang)
+            duration_ms = max(1, int((time.monotonic() - t0) * 1000))
+            return OcrImageResult(
+                text=neural_hit[0],
+                detected_lang=det_code if (not lang_hint or lang_hint == "auto") else lang_hint,
+                confidence=det_conf if (not lang_hint or lang_hint == "auto") else 1.0,
+                tess_langs="PP-OCRv5",
+                duration_ms=duration_ms,
+            )
+
     tb = find_tesseract()
     if not tb:
+        if neural_hit is not None and neural_hit[0]:
+            det_code, det_conf = _detect_ocr_language(neural_hit[0], target_lang)
+            duration_ms = max(1, int((time.monotonic() - t0) * 1000))
+            return OcrImageResult(
+                text=neural_hit[0],
+                detected_lang=det_code if (not lang_hint or lang_hint == "auto") else lang_hint,
+                confidence=det_conf if (not lang_hint or lang_hint == "auto") else 1.0,
+                tess_langs="PP-OCRv5",
+                duration_ms=duration_ms,
+            )
         raise RuntimeError(
             "Photo OCR requires local offline Tesseract OCR. "
             "Install it once: Linux `sudo apt install tesseract-ocr tesseract-ocr-slk`, "
             "macOS `brew install tesseract`, Windows `winget install UB-Mannheim.TesseractOCR`."
         )
 
-    t0 = time.monotonic()
     sys_langs = {c for c in list_system_tesseract_langs() if c not in _NON_LANG_TESS_PACKS}
     if lang_hint and lang_hint != "auto":
         code = to_tess_code(lang_hint)
