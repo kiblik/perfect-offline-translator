@@ -98,6 +98,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -383,8 +384,7 @@ private fun TranslateTab(
     val context = LocalContext.current
     var showContext by remember { mutableStateOf(false) }
     var pendingMicAction by remember { mutableStateOf<String?>(null) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -397,11 +397,14 @@ private fun TranslateTab(
     val cameraCaptureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { captured ->
-        val uri = pendingCameraUri
-        val file = pendingCameraFile
-        pendingCameraUri = null
-        pendingCameraFile = null
-        if (captured && uri != null) {
+        val file = pendingCameraFilePath?.let { File(it) }
+        pendingCameraFilePath = null
+        if (captured && file != null && file.isFile && file.length() > 0L) {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
             vm.scanPhotoUri(uri, tempFileToClean = file)
         } else {
             try { file?.delete() } catch (_: Throwable) {}
@@ -416,12 +419,10 @@ private fun TranslateTab(
                 "${context.packageName}.fileprovider",
                 photoFile,
             )
-            pendingCameraFile = photoFile
-            pendingCameraUri = uri
+            pendingCameraFilePath = photoFile.absolutePath
             cameraCaptureLauncher.launch(uri)
         } catch (_: Throwable) {
-            pendingCameraUri = null
-            pendingCameraFile = null
+            pendingCameraFilePath = null
             Toast.makeText(context, s.cameraUnavailableToast, Toast.LENGTH_LONG).show()
         }
     }

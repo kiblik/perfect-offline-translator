@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 import shutil
 import subprocess
@@ -233,7 +234,11 @@ def ocr_status() -> dict[str, Any]:
     }
 
 
-def _resolve_installed_tess_langs(lang_hint: str, installed_langs: list[str] | None = None) -> str:
+def _resolve_installed_tess_langs(
+    lang_hint: str,
+    installed_langs: list[str] | None = None,
+    target_lang: str = "",
+) -> str:
     raw_installed = installed_langs if installed_langs is not None else list_tesseract_langs()
     installed = {code for code in raw_installed if code not in _NON_LANG_TESS_PACKS}
     wanted: list[str] = []
@@ -244,7 +249,13 @@ def _resolve_installed_tess_langs(lang_hint: str, installed_langs: list[str] | N
         if "eng" in installed and "eng" not in wanted:
             wanted.append("eng")
     else:
-        # In auto mode combine English + up to 3 installed language packs so diacritics survive Pass 1
+        # When user's target language is a non-English installed pack (e.g. sk -> slk), put it FIRST
+        # before ASCII-only "eng" so Tesseract 5 preserves native diacritics on stylized fonts.
+        if target_lang and target_lang != "auto":
+            t_code = to_tess_code(target_lang)
+            if t_code != "eng" and t_code in installed:
+                wanted.append(t_code)
+        # In auto mode combine up to 4 installed language packs so diacritics survive Pass 1
         for candidate in _AUTO_TESS_PRIORITY:
             if candidate in installed and candidate not in wanted:
                 wanted.append(candidate)
@@ -261,6 +272,181 @@ def _resolve_installed_tess_langs(lang_hint: str, installed_langs: list[str] | N
     return "+".join(wanted) if wanted else "eng"
 
 
+def _count_alnum(text: str) -> int:
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def _score_ocr_candidate(text: str, mean_conf: float) -> tuple[str, float, int, float, float]:
+    cleaned = _normalize_ocr_text(text)
+    if not cleaned:
+        return "", 0.0, 0, 0.0, 0.0
+    alnum = _count_alnum(cleaned)
+    non_ws = sum(1 for ch in cleaned if not ch.isspace())
+    ratio = (alnum / non_ws) if non_ws else 0.0
+    clamped = max(0.0, min(100.0, mean_conf))
+    score = (alnum * ((clamped / 100.0) ** 2.2) * (ratio ** 1.5)) if alnum >= 2 else 0.0
+    return cleaned, clamped, alnum, ratio, score
+
+
+def _parse_tsv_scored(tsv_output: str) -> tuple[str, float, int, float, float]:
+    lines: dict[tuple[int, int, int], list[tuple[str, float]]] = {}
+    for row in tsv_output.splitlines()[1:]:
+        parts = row.split("\t")
+        if len(parts) < 12:
+            continue
+        word = parts[11].strip()
+        if not word:
+            continue
+        try:
+            conf = float(parts[10])
+            key = (int(parts[2]), int(parts[3]), int(parts[4]))
+        except ValueError:
+            continue
+        if conf < 0:
+            continue
+        lines.setdefault(key, []).append((word, conf))
+
+    if not lines:
+        return "", 0.0, 0, 0.0, 0.0
+
+    has_real = any(
+        any(_count_alnum(w) >= 3 and c >= 60.0 for w, c in ws)
+        for ws in lines.values()
+    )
+    out_lines: list[str] = []
+    confs: list[float] = []
+    for key in sorted(lines.keys()):
+        ws = lines[key]
+        if has_real:
+            kept = [(w, c) for w, c in ws if c >= 45.0 or (_count_alnum(w) >= 3 and c >= 30.0)]
+            if not kept:
+                continue
+            line_alnum = sum(_count_alnum(w) for w, _ in kept)
+            avg_c = sum(c for _, c in kept) / len(kept)
+            if line_alnum <= 2 and avg_c < 78.0:
+                continue
+        else:
+            kept = [(w, c) for w, c in ws if c >= 25.0]
+            if not kept:
+                continue
+        out_lines.append(" ".join(w for w, _ in kept))
+        confs.extend(c for _, c in kept)
+
+    mean_c = (sum(confs) / len(confs)) if confs else 0.0
+    return _score_ocr_candidate("\n".join(out_lines), mean_c)
+
+
+def _run_single_tesseract_pass(
+    tb: str,
+    img_path: Path,
+    langs: str,
+    psm: int,
+    *,
+    tessdata_dir: Path | None = None,
+) -> tuple[str, float, int, float, float]:
+    cmd = [
+        tb,
+        str(img_path),
+        "stdout",
+        "-l",
+        langs,
+        "--psm",
+        str(psm),
+        "-c",
+        "user_defined_dpi=300",
+        "-c",
+        "tessedit_create_tsv=1",
+    ]
+    if tessdata_dir is not None:
+        cmd.extend(["--tessdata-dir", str(tessdata_dir)])
+    proc = subprocess.run(cmd, capture_output=True, timeout=90)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"Offline Tesseract OCR failed: {err or proc.returncode}")
+    tsv_out = proc.stdout.decode("utf-8", errors="replace")
+    return _parse_tsv_scored(tsv_out)
+
+
+def _pillow_prepare_variants(image_bytes: bytes) -> dict[str, Any] | None:
+    """Optional Pillow preprocessing: EXIF upright rotation, contrast normalization, & illumination flattening."""
+    try:
+        from PIL import Image, ImageFilter, ImageOps
+    except ImportError:
+        return None
+    try:
+        im = Image.open(io.BytesIO(image_bytes))
+        im = ImageOps.exif_transpose(im)
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            bg_white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+            im = Image.alpha_composite(bg_white, rgba).convert("RGB")
+        w, h = im.size
+        max_dim = max(w, h)
+        if 0 < max_dim < 900:
+            scale = min(4.0, 1100.0 / max_dim)
+            im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+        elif max_dim > 2048:
+            scale = 2048.0 / max_dim
+            im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+
+        raw_gray = im.convert("L")
+        hist = raw_gray.histogram()
+        total = max(1, sum(hist))
+        mean_lum = sum(i * c for i, c in enumerate(hist)) / total
+
+        # 1%..99% percentile contrast stretch
+        lo, hi = 0, 255
+        acc = 0
+        for i, c in enumerate(hist):
+            acc += c
+            if acc >= total * 0.01:
+                lo = i
+                break
+        acc = 0
+        for i in range(255, -1, -1):
+            acc += hist[i]
+            if acc >= total * 0.01:
+                hi = i
+                break
+        if hi - lo >= 20:
+            scale_c = 255.0 / (hi - lo)
+            lut = [0 if i <= lo else (255 if i >= hi else int((i - lo) * scale_c)) for i in range(256)]
+            gray = raw_gray.point(lut)
+        else:
+            gray = raw_gray
+
+        # CamScanner-style local illumination flattening
+        gw, gh = gray.size
+        ds_w = max(24, min(256, gw // 8))
+        ds_h = max(24, min(256, gh // 8))
+        small = gray.resize((ds_w, ds_h), Image.Resampling.BILINEAR)
+        bg = small.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.BoxBlur(2)).resize((gw, gh), Image.Resampling.BILINEAR)
+        gb, bb = gray.tobytes(), bg.tobytes()
+        flat_buf = bytearray(gw * gh)
+        for i in range(gw * gh):
+            bv = bb[i]
+            if bv < 24:
+                flat_buf[i] = 255
+            else:
+                v = (gb[i] * 255) // bv
+                if v >= 218:
+                    flat_buf[i] = 255
+                elif v <= 65:
+                    flat_buf[i] = 0
+                else:
+                    flat_buf[i] = ((v - 65) * 255) // (218 - 65)
+        flat = Image.frombytes("L", (gw, gh), bytes(flat_buf))
+        return {
+            "gray": gray,
+            "flat": flat,
+            "mean_lum": mean_lum,
+            "ImageOps": ImageOps,
+            "Resampling": Image.Resampling,
+        }
+    except Exception:
+        return None
+
+
 def _run_tesseract_on_bytes(
     tb: str,
     image_bytes: bytes,
@@ -268,24 +454,67 @@ def _run_tesseract_on_bytes(
     *,
     tessdata_dir: Path | None = None,
 ) -> str:
-    with tempfile.NamedTemporaryFile(suffix=".img", delete=False) as tf:
-        tf.write(image_bytes)
-        tmp_path = Path(tf.name)
-    try:
-        cmd = [tb, str(tmp_path), "stdout", "-l", langs, "--psm", "3"]
-        if tessdata_dir is not None:
-            cmd.extend(["--tessdata-dir", str(tessdata_dir)])
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            timeout=90,
-        )
-        if proc.returncode != 0:
-            err = proc.stderr.decode("utf-8", errors="replace").strip()
-            raise RuntimeError(f"Offline Tesseract OCR failed: {err or proc.returncode}")
-        return _normalize_ocr_text(proc.stdout.decode("utf-8", errors="replace"))
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    variants = _pillow_prepare_variants(image_bytes)
+    with tempfile.TemporaryDirectory(prefix="pot_ocr_") as td:
+        tmp_dir = Path(td)
+        best = ("", 0.0, 0, 0.0, 0.0)
+
+        def _try_path(p: Path, psm: int) -> tuple[str, float, int, float, float]:
+            nonlocal best
+            cand = _run_single_tesseract_pass(tb, p, langs, psm, tessdata_dir=tessdata_dir)
+            if cand[4] > best[4] or (not best[0] and cand[0]):
+                best = cand
+            return cand
+
+        if variants is not None:
+            flat_path = tmp_dir / "flat.png"
+            gray_path = tmp_dir / "gray.png"
+            variants["flat"].save(flat_path, format="PNG")
+            variants["gray"].save(gray_path, format="PNG")
+
+            p1 = _try_path(flat_path, 3)
+            strong_doc = p1[2] >= 15 and p1[1] >= 72.0 and p1[3] >= 0.72
+            if not strong_doc:
+                p2 = _try_path(flat_path, 6)
+                strong_card = p2[2] >= 8 and p2[1] >= 74.0 and p2[3] >= 0.78
+                if not strong_card:
+                    _try_path(flat_path, 11)
+                    if best[4] < 12.0 or best[1] < 72.0:
+                        _try_path(gray_path, 3)
+                        _try_path(gray_path, 6)
+
+            already_strong = best[2] >= 8 and best[1] >= 75.0 and best[3] >= 0.78
+            if not already_strong and (variants["mean_lum"] < 125.0 or best[4] < 6.0 or best[2] < 4):
+                inv_flat_path = tmp_dir / "inv_flat.png"
+                variants["ImageOps"].invert(variants["flat"]).save(inv_flat_path, format="PNG")
+                _try_path(inv_flat_path, 6)
+                if best[4] < 8.0 or best[2] < 6:
+                    inv_gray_path = tmp_dir / "inv_gray.png"
+                    variants["ImageOps"].invert(variants["gray"]).save(inv_gray_path, format="PNG")
+                    _try_path(inv_gray_path, 6)
+                    _try_path(inv_gray_path, 11)
+
+            gw, gh = variants["flat"].size
+            if max(gw, gh) > 1300 and best[2] < 4:
+                ds_scale = 900.0 / max(gw, gh)
+                ds_path = tmp_dir / "down.png"
+                variants["flat"].resize(
+                    (max(2, int(gw * ds_scale)), max(2, int(gh * ds_scale))),
+                    variants["Resampling"].LANCZOS,
+                ).save(ds_path, format="PNG")
+                _try_path(ds_path, 6)
+                if best[2] < 4:
+                    _try_path(ds_path, 11)
+        else:
+            raw_path = tmp_dir / "raw.img"
+            raw_path.write_bytes(image_bytes)
+            p1 = _try_path(raw_path, 3)
+            if not (p1[2] >= 15 and p1[1] >= 72.0 and p1[3] >= 0.72):
+                p2 = _try_path(raw_path, 6)
+                if not (p2[2] >= 8 and p2[1] >= 74.0 and p2[3] >= 0.78):
+                    _try_path(raw_path, 11)
+
+        return best[0]
 
 
 def _select_tessdata_dir_for_langs(
@@ -375,7 +604,7 @@ def ocr_and_detect_image(
 
     installed = list_tesseract_langs()
     installed_set = {c for c in installed if c not in _NON_LANG_TESS_PACKS}
-    langs = _resolve_installed_tess_langs(lang_hint, installed_langs=installed)
+    langs = _resolve_installed_tess_langs(lang_hint, installed_langs=installed, target_lang=target_lang)
     langs, tdir = _select_tessdata_dir_for_langs(langs, system_langs=sys_langs, allow_download=allow_download)
     text = (
         _run_tesseract_on_bytes(tb, image_bytes, langs, tessdata_dir=tdir)

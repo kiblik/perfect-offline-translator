@@ -84,7 +84,7 @@ class TestPhotoOcrTranslate(unittest.TestCase):
                 res = ocr_and_detect_image(_SAMPLE_PNG, lang_hint="auto", target_lang="sk", allow_download=False)
 
         self.assertEqual(len(calls), 2)
-        self.assertEqual(calls[0], "eng+slk+ces+fra")
+        self.assertEqual(calls[0], "slk+eng+ces+fra")
         self.assertEqual(calls[1], "deu+eng")
         self.assertEqual(res.detected_lang, "de")
         self.assertEqual(res.tess_langs, "deu+eng")
@@ -209,6 +209,60 @@ class TestPhotoOcrTranslate(unittest.TestCase):
             with patch("urllib.request.urlopen", side_effect=AssertionError("Must use cached file")):
                 self.assertEqual(ensure_local_tessdata("slk", allow_download=False, tessdata_dir=tdir), cached)
             self.assertEqual(list_local_tesseract_langs(tdir), ["slk"])
+
+    def test_tsv_border_noise_filter_and_camera_photo_ocr_end_to_end(self) -> None:
+        from offlinetranslator.ocr import _parse_tsv_scored, _run_tesseract_on_bytes, find_tesseract
+
+        # Border-noise line ("M Z" low conf) should be stripped when high-conf words exist
+        sample_tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "5\t1\t1\t1\t1\t1\t10\t10\t20\t20\t38.0\tM",
+            "5\t1\t1\t1\t1\t2\t40\t10\t20\t20\t42.0\tZ",
+            "5\t1\t1\t1\t2\t1\t50\t80\t180\t40\t92.5\tDarčekový",
+            "5\t1\t1\t1\t3\t1\t60\t130\t150\t40\t94.0\tpoukaz",
+        ])
+        text, conf, alnum, ratio, score = _parse_tsv_scored(sample_tsv)
+        self.assertEqual(text, "Darčekový\npoukaz")
+        self.assertGreater(conf, 90.0)
+        self.assertEqual(alnum, 15)
+        self.assertGreater(score, 10.0)
+
+        # Real local Tesseract test on shadowed paper + dark-mode screen (when tesseract + Pillow + tessdata available)
+        tb = find_tesseract()
+        bundled_tess = ROOT / "android/app/src/main/assets/tessdata"
+        if tb and (bundled_tess / "slk.traineddata").is_file() and (bundled_tess / "eng.traineddata").is_file():
+            try:
+                from PIL import Image, ImageDraw, ImageFont
+            except ImportError:
+                return
+            try:
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44)
+            except Exception:
+                font = ImageFont.load_default()
+
+            # 1. Heavily shadowed warm paper photo (would lose right half without illumination flattening)
+            page = Image.new("RGB", (1100, 420), (235, 225, 200))
+            px = page.load()
+            for y in range(420):
+                for x in range(1100):
+                    shad = max(0.38, 1.0 - 0.65 * (x / 1100.0))
+                    px[x, y] = (int(235 * shad), int(225 * shad), int(200 * shad))
+            ImageDraw.Draw(page).text((60, 120), "Darčekový poukaz platí jeden rok.", fill=(30, 28, 25), font=font)
+            buf = io.BytesIO()
+            page.save(buf, format="PNG")
+            out_shadow = _run_tesseract_on_bytes(tb, buf.getvalue(), "slk+eng", tessdata_dir=bundled_tess)
+            self.assertIn("Darčekový", out_shadow)
+            self.assertIn("poukaz", out_shadow)
+            self.assertIn("rok", out_shadow)
+
+            # 2. Dark-mode screen (light text on dark background)
+            dark = Image.new("RGB", (1000, 320), (16, 22, 32))
+            ImageDraw.Draw(dark).text((60, 110), "Offline photo translation works!", fill=(235, 240, 245), font=font)
+            buf2 = io.BytesIO()
+            dark.save(buf2, format="PNG")
+            out_dark = _run_tesseract_on_bytes(tb, buf2.getvalue(), "eng", tessdata_dir=bundled_tess)
+            self.assertIn("Offline", out_dark)
+            self.assertIn("translation", out_dark)
 
 
 if __name__ == "__main__":

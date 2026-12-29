@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.6.2 (2026-12-29)
+
+### Fixed & Improved
+- **📷 Camera-Grade Real-World Photo OCR Pipeline (Android & Desktop)**:
+  - **CamScanner-Style Local Illumination Flattening & Contrast Normalization:** Eliminates uneven shadows, dark desk/table borders, warm/beige paper tints, and colorful card/voucher illustrations before Tesseract 5 LSTM recognition (using memory-safe 1-bpp grayscale buffers with alpha-over-white blending and small-crop upscaling).
+  - **Adaptive Multi-PSM & Confidence-Scored Fallback:** Automatically progresses through `PSM_AUTO` (3) → `PSM_SINGLE_BLOCK` (6) → `PSM_SPARSE_TEXT` (11), dark-mode inversion (light text on dark screens/signs), local Bradley-Roth adaptive thresholding, giant-font downscaling, and stripped-EXIF 90°/270° rotation fallback — with word-level `ResultIterator`/TSV border-noise filtering and quadratic confidence scoring.
+  - **Diacritic-First Multi-Language Ordering (`slk+eng` vs `eng+slk`):** Prioritizes diacritic-rich user/target languages ahead of ASCII-only `eng` in Auto-detect mode so Tesseract 5 preserves native diacritics (`č`, `š`, `ž`, `ý`, `á`, `ľ`, `ô`, …) even on stylized serif cards and vouchers while keeping full English recognition.
+  - **Camera Activity-Recreation Resilience (Android):** Persists temporary camera capture path via `rememberSaveable` so `TakePicture` never drops a scanned photo if the system recreates the activity while the camera is open.
+
 ## v1.6.1 (2026-12-29)
 
 ### Fixed & Improved

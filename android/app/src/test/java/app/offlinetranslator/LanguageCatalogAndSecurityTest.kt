@@ -394,12 +394,56 @@ class LanguageCatalogAndSecurityTest {
         val autoList = ocr.buildAutoTessLangList("auto", "sk", setOf("slk", "eng", "ces", "deu", "fra", "osd"))
         assertEquals(4, autoList.size)
         assertEquals("slk", autoList[0])
-        assertEquals("eng", autoList[1])
+        assertTrue("eng" in autoList)
         assertTrue("osd" !in autoList)
+
+        // English phone UI + Slovak target language puts slk BEFORE eng so Slovak diacritics survive stylized fonts
+        val enPhoneSkTarget = ocr.buildAutoTessLangList("auto", "en", setOf("eng", "slk"), targetLang = "sk")
+        assertEquals(listOf("slk", "eng"), enPhoneSkTarget)
 
         val mirrors = ocr.tessDataMirrorUrls("slk")
         assertEquals(2, mirrors.size)
         assertTrue(mirrors[0].startsWith("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/"))
         assertTrue(mirrors[1].startsWith("https://github.com/tesseract-ocr/tessdata_fast/"))
+
+        // Verify ImagePrep noise-line filter, illumination flattening, adaptive threshold, and rotations
+        val prep = app.offlinetranslator.engine.OfflineOcrEngine.ImagePrep
+        val filtered = prep.filterScoredLines(
+            listOf(
+                listOf("M" to 38f, "Z" to 42f),
+                listOf("Darčekový" to 92f),
+                listOf("poukaz" to 95f),
+            ),
+            "flat_psm6",
+        )
+        assertEquals("Darčekový\npoukaz", filtered.text)
+        assertTrue(filtered.score > 10.0)
+
+        // Illumination flattening turns a shadowed beige card with dark text into bright white paper + dark ink
+        val w = 160
+        val h = 120
+        val shadowed = ByteArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val bg = (220 - (x * 110) / w).coerceIn(80, 220)
+                val isInk = (x in 40..120 && y in 52..62)
+                shadowed[y * w + x] = (if (isInk) bg / 4 else bg).toByte()
+            }
+        }
+        val flat = prep.flattenIllumination(shadowed, w, h)
+        val rightBg = flat[10 * w + 140].toInt() and 0xFF
+        val rightInk = flat[57 * w + 110].toInt() and 0xFF
+        assertTrue("Expected flattened shadowed background >= 220, got $rightBg", rightBg >= 220)
+        assertTrue("Expected flattened dark ink <= 90, got $rightInk", rightInk <= 90)
+
+        val (rot90, rw, rh) = prep.rotateGray90CW(shadowed, w, h)
+        assertEquals(h, rw)
+        assertEquals(w, rh)
+        assertEquals(w * h, rot90.size)
+
+        val (ds, dw, dh) = prep.downscaleGray(shadowed, w, h, 80)
+        assertEquals(80, dw)
+        assertEquals(60, dh)
+        assertEquals(dw * dh, ds.size)
     }
 }
