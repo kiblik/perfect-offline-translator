@@ -396,5 +396,10 @@ class LanguageCatalogAndSecurityTest {
         assertEquals("slk", autoList[0])
         assertEquals("eng", autoList[1])
         assertTrue("osd" !in autoList)
+
+        val mirrors = ocr.tessDataMirrorUrls("slk")
+        assertEquals(2, mirrors.size)
+        assertTrue(mirrors[0].startsWith("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/"))
+        assertTrue(mirrors[1].startsWith("https://github.com/tesseract-ocr/tessdata_fast/"))
     }
 }

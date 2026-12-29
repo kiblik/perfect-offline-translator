@@ -228,6 +228,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     private var sttJob: Job? = null
     private var sttDownloadJob: Job? = null
     private var firstRunVoiceJob: Job? = null
+    private var ocrPrefetchJob: Job? = null
     private var liveTurnSeq = 0L
 
     init {
@@ -260,6 +261,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         bootstrapFirstRunVoiceAndStt(report)
+        ensureOcrPacksInBackground()
         viewModelScope.launch(Dispatchers.IO) {
             OfflineDictionary.getInstance(getApplication())
         }
@@ -302,6 +304,51 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshInstalledOcrLangs() {
         _ui.update { it.copy(installedOcrLangs = ocrEngine.listInstalledTessCodes()) }
+    }
+
+    /**
+     * Always unpack bundled offline OCR packs (eng + slk) immediately and quietly auto-download
+     * any missing ~2-4 MB Tesseract packs for the user's active languages whenever network is allowed.
+     * Independent of first_run_voice_bootstrap_done so upgrading users get automatic OCR setup too.
+     */
+    private fun ensureOcrPacksInBackground(vararg extraLangs: String) {
+        ocrPrefetchJob?.cancel()
+        ocrPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ocrEngine.ensureBundledTessData()
+                refreshInstalledOcrLangs()
+                if (NetworkGuard.isLockedDown() || !ocrEngine.hasOsInternetPermission()) return@launch
+
+                val st = _ui.value
+                val appLang = resolveEnvironmentLanguageCode(st.uiLang)
+                val wanted = linkedSetOf<String>()
+                wanted += OfflineOcrEngine.toTessCode(appLang)
+                wanted += "eng"
+                if (st.sourceLang.isNotBlank() && st.sourceLang != "auto") {
+                    wanted += OfflineOcrEngine.toTessCode(st.sourceLang)
+                }
+                if (st.targetLang.isNotBlank() && st.targetLang != "auto") {
+                    wanted += OfflineOcrEngine.toTessCode(st.targetLang)
+                }
+                for (l in extraLangs) {
+                    if (l.isNotBlank() && l != "auto") {
+                        wanted += OfflineOcrEngine.toTessCode(l)
+                    }
+                }
+                val installed = ocrEngine.listInstalledTessCodes()
+                for (tessCode in wanted) {
+                    if (tessCode in installed) continue
+                    if (NetworkGuard.isLockedDown() || !ocrEngine.hasOsInternetPermission()) break
+                    try {
+                        ocrEngine.ensureTessData(tessCode)
+                        refreshInstalledOcrLangs()
+                    } catch (t: Throwable) {
+                        if (t is kotlinx.coroutines.CancellationException) return@launch
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     /**
@@ -795,16 +842,19 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     fun setUiLang(code: String) {
         prefs.edit().putString("ui_lang", code).apply()
         _ui.update { it.copy(uiLang = code) }
+        ensureOcrPacksInBackground(code)
     }
 
     fun setSourceLang(code: String) {
         prefs.edit().putString("source_lang", code).apply()
         _ui.update { it.copy(sourceLang = code, detectedLang = if (code == "auto") it.detectedLang else null) }
+        ensureOcrPacksInBackground(code)
     }
 
     fun setTargetLang(code: String) {
         prefs.edit().putString("target_lang", code).apply()
         _ui.update { it.copy(targetLang = code) }
+        ensureOcrPacksInBackground(code)
     }
 
     fun swapLanguages() {

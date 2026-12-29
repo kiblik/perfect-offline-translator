@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.1 (2026-12-29)
+
+### Fixed & Improved
+- **📷 Built-In Offline OCR Packs + Automatic OCR Language Pack Downloads (Android & Desktop)**:
+  - **Bundled `eng` + `slk` Tesseract 5 OCR packs directly inside the Android APK** (SHA-256 verified at build time from official Apache-2.0 `tessdata_fast` and unpacked automatically on launch) so Photo Scan / Upload OCR works **immediately even 100% air-gapped on GrapheneOS with the OS Network permission revoked**.
+  - **Automatic OCR language pack prefetching on Android:** Decoupled `ensureOcrPacksInBackground()` from first-run voice bootstrap so upgrading users and language switches (`sourceLang`, `targetLang`, `uiLang`) automatically fetch any needed ~2–4 MB OCR packs whenever network access is allowed, using direct `raw.githubusercontent.com` with `github.com` mirror fallback and GrapheneOS `INTERNET` permission awareness.
+  - **Automatic OCR language pack downloads on Desktop:** Automatically downloads missing `tessdata_fast` packs into local `DATA_DIR/tessdata` when local Tesseract is installed (strictly respecting **Offline Network Lockdown**).
+
 ## v1.6.0 (2026-12-29)
 
 ### Added

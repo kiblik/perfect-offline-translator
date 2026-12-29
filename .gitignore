@@ -20,6 +20,7 @@ android/local.properties
 android/build/
 android/app/build/
 android/app/libs/*.aar
+android/app/src/main/assets/tessdata/*.traineddata
 android/.idea/
 *.apk
 *.aab

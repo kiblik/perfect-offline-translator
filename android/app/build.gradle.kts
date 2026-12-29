@@ -18,8 +18,8 @@ android {
         applicationId = "app.offlinetranslator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.6.0"
+        versionCode = 19
+        versionName = "1.6.1"
     }
 
     splits {
@@ -144,6 +144,53 @@ val ensureSherpaOnnxAar by tasks.registering {
     }
 }
 
+val bundledTessdataSpecs = listOf(
+    Triple(
+        "eng.traineddata",
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata",
+        "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+    ),
+    Triple(
+        "slk.traineddata",
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/slk.traineddata",
+        "fbcc400a9c74c6a13d922fcb1211b655d1b165387b675ed75cd2dbd756b974a5",
+    ),
+)
+
+val ensureBundledOcrTessdata by tasks.registering {
+    val tessDir = layout.projectDirectory.dir("src/main/assets/tessdata").asFile
+    outputs.files(bundledTessdataSpecs.map { File(tessDir, it.first) })
+    doLast {
+        fun sha256(f: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { inp ->
+                val buf = ByteArray(65536)
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        tessDir.mkdirs()
+        for ((name, url, expectedSha) in bundledTessdataSpecs) {
+            val dest = File(tessDir, name)
+            if (dest.exists() && sha256(dest) == expectedSha) continue
+            val tmp = File(tessDir, "$name.tmp")
+            URI(url).toURL().openStream().use { inp ->
+                tmp.outputStream().use { out -> inp.copyTo(out) }
+            }
+            val actual = sha256(tmp)
+            if (actual != expectedSha) {
+                tmp.delete()
+                error("Bundled OCR $name SHA-256 mismatch: expected $expectedSha, got $actual")
+            }
+            tmp.renameTo(dest)
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(ensureSherpaOnnxAar)
+    dependsOn(ensureSherpaOnnxAar, ensureBundledOcrTessdata)
 }

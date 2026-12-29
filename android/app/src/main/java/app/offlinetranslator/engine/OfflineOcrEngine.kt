@@ -1,6 +1,8 @@
 package app.offlinetranslator.engine
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,6 +13,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.googlecode.tesseract.android.TessBaseAPI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -44,6 +47,8 @@ class OfflineOcrEngine(private val context: Context) {
 
     companion object {
         private const val TESSDATA_BASE = "https://github.com/tesseract-ocr/tessdata_fast/raw/main"
+        private const val TESSDATA_RAW_BASE = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main"
+        private const val BUNDLED_ASSETS_DIR = "tessdata"
         private const val MAX_RENDER_PX = 2200
 
         /** Map our 55 language codes to official Tesseract tessdata_fast codes. */
@@ -115,6 +120,12 @@ class OfflineOcrEngine(private val context: Context) {
 
         fun tessDataUrl(tessCode: String): String = "$TESSDATA_BASE/$tessCode.traineddata"
 
+        /** Direct raw.githubusercontent.com first (no redirect), falling back to github.com/raw/main. */
+        fun tessDataMirrorUrls(tessCode: String): List<String> = listOf(
+            "$TESSDATA_RAW_BASE/$tessCode.traineddata",
+            "$TESSDATA_BASE/$tessCode.traineddata",
+        )
+
         /**
          * Build an ordered list of Tesseract language codes (capped at 4) for fast offline OCR:
          * explicit source language + English, or in auto mode device language + English + up to 2 extra installed packs.
@@ -143,7 +154,50 @@ class OfflineOcrEngine(private val context: Context) {
         }
     }
 
+    /**
+     * Copy any offline tessdata packs bundled inside APK assets/tessdata/ (e.g. eng + slk) into filesDir
+     * so offline OCR works immediately even when the device is 100% air-gapped (GrapheneOS Network revoked).
+     */
+    fun ensureBundledTessData() {
+        val assetNames = try {
+            context.assets.list(BUNDLED_ASSETS_DIR)
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        tessDataDir.mkdirs()
+        for (name in assetNames) {
+            if (!name.endsWith(".traineddata")) continue
+            val dest = File(tessDataDir, name)
+            if (dest.isFile && dest.length() > 100_000L) continue
+            val tmp = File(tessDataDir, "$name.bundled.tmp")
+            try {
+                context.assets.open("$BUNDLED_ASSETS_DIR/$name").use { inp ->
+                    FileOutputStream(tmp).use { out -> inp.copyTo(out) }
+                }
+                if (tmp.length() > 100_000L) {
+                    if (dest.exists()) dest.delete()
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        tmp.delete()
+                    }
+                } else {
+                    tmp.delete()
+                }
+            } catch (t: Throwable) {
+                tmp.delete()
+                Log.w(tag, "Could not unpack bundled OCR pack $name: ${t.message}")
+            }
+        }
+    }
+
+    fun hasOsInternetPermission(): Boolean = try {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
+    } catch (_: Throwable) {
+        true
+    }
+
     fun listInstalledTessCodes(): Set<String> {
+        ensureBundledTessData()
         return tessDataDir.listFiles()
             ?.filter { it.isFile && it.name.endsWith(".traineddata") && it.length() > 100_000L }
             ?.map { it.name.removeSuffix(".traineddata") }
@@ -162,69 +216,88 @@ class OfflineOcrEngine(private val context: Context) {
     suspend fun ensureTessData(tessCode: String): File = withContext(Dispatchers.IO) {
         val safeCode = tessCode.replace(Regex("[^a-zA-Z0-9_]"), "")
         if (safeCode.isBlank()) error("Invalid OCR language code.")
+        ensureBundledTessData()
         val dest = File(tessDataDir, "$safeCode.traineddata")
         if (dest.isFile && dest.length() > 100_000L) return@withContext dest
 
         NetworkGuard.assertNetworkAllowed("OCR language pack download ($safeCode)")
+        if (!hasOsInternetPermission()) {
+            error("OS Network permission is revoked — cannot download OCR pack ($safeCode).")
+        }
 
-        val tmp = File(tessDataDir, "$safeCode.traineddata.part")
-        var urlStr = tessDataUrl(safeCode)
-        var conn: HttpURLConnection
-        var redirects = 0
-        while (true) {
-            val parsed = URL(urlStr)
-            if (!parsed.protocol.equals("https", ignoreCase = true)) {
-                error("OCR download requires HTTPS.")
-            }
-            conn = (parsed.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "PerfectOfflineTranslator-Android/1.4")
-            }
-            val code = conn.responseCode
-            if (code in 301..308) {
-                val loc = conn.getHeaderField("Location") ?: break
-                conn.disconnect()
-                urlStr = URL(URL(urlStr), loc).toString()
-                if (++redirects > 10) error("Too many redirects downloading OCR pack.")
-            } else {
-                break
-            }
-        }
-        val rc = conn.responseCode
-        if (rc !in 200..299) {
-            conn.disconnect()
-            error("OCR pack download failed for $safeCode (HTTP $rc).")
-        }
-        try {
-            var written = 0L
-            val maxBytes = 40L * 1024L * 1024L // 40 MB safety cap per tessdata file
-            conn.inputStream.use { inp ->
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (coroutineContext.isActive) {
-                        val n = inp.read(buf)
-                        if (n <= 0) break
-                        written += n
-                        if (written > maxBytes) error("OCR pack exceeded safety size limit.")
-                        out.write(buf, 0, n)
+        var lastError: Throwable? = null
+        for (mirrorUrl in tessDataMirrorUrls(safeCode)) {
+            val tmp = File(tessDataDir, "$safeCode.traineddata.part")
+            var conn: HttpURLConnection? = null
+            try {
+                var urlStr = mirrorUrl
+                var redirects = 0
+                while (true) {
+                    val parsed = URL(urlStr)
+                    if (!parsed.protocol.equals("https", ignoreCase = true)) {
+                        error("OCR download requires HTTPS.")
+                    }
+                    conn = (parsed.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        instanceFollowRedirects = false
+                        setRequestProperty("User-Agent", "PerfectOfflineTranslator-Android/1.6")
+                    }
+                    val code = conn.responseCode
+                    if (code in 301..308) {
+                        val loc = conn.getHeaderField("Location") ?: break
+                        conn.disconnect()
+                        urlStr = URL(URL(urlStr), loc).toString()
+                        if (++redirects > 10) error("Too many redirects downloading OCR pack.")
+                    } else {
+                        break
                     }
                 }
-            }
-            if (!coroutineContext.isActive) {
+                val rc = conn!!.responseCode
+                if (rc !in 200..299) {
+                    error("OCR pack download failed for $safeCode (HTTP $rc).")
+                }
+                var written = 0L
+                val maxBytes = 40L * 1024L * 1024L // 40 MB safety cap per tessdata file
+                conn.inputStream.use { inp ->
+                    FileOutputStream(tmp).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (coroutineContext.isActive) {
+                            val n = inp.read(buf)
+                            if (n <= 0) break
+                            written += n
+                            if (written > maxBytes) error("OCR pack exceeded safety size limit.")
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+                if (!coroutineContext.isActive) {
+                    tmp.delete()
+                    error("OCR download cancelled.")
+                }
+                if (written < 100_000L) {
+                    tmp.delete()
+                    error("Downloaded OCR pack $safeCode looks truncated ($written bytes).")
+                }
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                return@withContext dest
+            } catch (t: Throwable) {
                 tmp.delete()
-                error("OCR download cancelled.")
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                lastError = t
+                Log.w(tag, "Mirror failed for tessdata $safeCode ($mirrorUrl): ${t.message}")
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
             }
-            if (dest.exists()) dest.delete()
-            if (!tmp.renameTo(dest)) {
-                tmp.copyTo(dest, overwrite = true)
-                tmp.delete()
-            }
-            dest
-        } finally {
-            conn.disconnect()
         }
+        throw (lastError ?: IllegalStateException("OCR pack download failed for $safeCode."))
     }
 
     /**
@@ -233,12 +306,13 @@ class OfflineOcrEngine(private val context: Context) {
     private suspend fun resolveOcrLangString(langHint: String): String {
         val installed = listInstalledTessCodes()
         val wanted = buildAutoTessLangList(langHint, java.util.Locale.getDefault().language, installed)
+        val canDownload = !NetworkGuard.isLockedDown() && hasOsInternetPermission()
 
         val ready = mutableListOf<String>()
         for (code in wanted) {
             if (code in installed) {
                 ready += code
-            } else if (!NetworkGuard.isLockedDown()) {
+            } else if (canDownload) {
                 try {
                     ensureTessData(code)
                     ready += code
@@ -248,14 +322,25 @@ class OfflineOcrEngine(private val context: Context) {
             }
         }
         if (ready.isEmpty()) {
-            // Fall back to any installed pack when completely offline
-            val anyInstalled = listInstalledTessCodes().firstOrNull()
-            if (anyInstalled != null) return anyInstalled
+            // Fall back to any installed/bundled pack when completely offline
+            val anyInstalled = listInstalledTessCodes()
+            if (anyInstalled.isNotEmpty()) {
+                val fallback = buildList {
+                    if ("eng" in anyInstalled) add("eng")
+                    for (c in anyInstalled.sorted()) {
+                        if (c !in this && size < 2) add(c)
+                    }
+                }
+                return fallback.joinToString("+")
+            }
             error(
-                if (NetworkGuard.isLockedDown()) {
-                    "Scanned PDF/image requires offline OCR data, but Network Lockdown is ON and no OCR pack is installed yet."
-                } else {
-                    "Could not download offline OCR language pack (check internet once to fetch ~2 MB Tesseract data)."
+                when {
+                    NetworkGuard.isLockedDown() ->
+                        "Offline OCR pack missing while Network Lockdown is ON. Turn off Lockdown briefly to download ~3 MB Tesseract data."
+                    !hasOsInternetPermission() ->
+                        "OS Network permission is revoked and no OCR pack is installed. Temporarily allow Network in Android Settings once to fetch ~3 MB OCR data."
+                    else ->
+                        "Could not download offline OCR language pack (check internet once to fetch ~3 MB Tesseract data)."
                 }
             )
         }
@@ -448,10 +533,12 @@ class OfflineOcrEngine(private val context: Context) {
                 val usedSet = tessLangs.split("+").toSet()
                 if (detTess !in usedSet) {
                     val installed = listInstalledTessCodes()
-                    val haveDet = detTess in installed || (!NetworkGuard.isLockedDown() && runCatching {
-                        ensureTessData(detTess)
-                        true
-                    }.getOrDefault(false))
+                    val haveDet = detTess in installed || (
+                        !NetworkGuard.isLockedDown() && hasOsInternetPermission() && runCatching {
+                            ensureTessData(detTess)
+                            true
+                        }.getOrDefault(false)
+                    )
                     if (haveDet) {
                         val updatedInstalled = listInstalledTessCodes()
                         val pass2Langs = if ("eng" in updatedInstalled && detTess != "eng") "$detTess+eng" else detTess

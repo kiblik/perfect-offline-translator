@@ -854,7 +854,12 @@ def create_app(
         ).strip()
         target_lang = (request.form.get("target_lang") or "sk").strip()
         try:
-            res = ocr_and_detect_image(content, lang_hint=lang_hint, target_lang=target_lang)
+            res = ocr_and_detect_image(
+                content,
+                lang_hint=lang_hint,
+                target_lang=target_lang,
+                allow_download=not _is_network_locked(),
+            )
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         except RuntimeError as exc:

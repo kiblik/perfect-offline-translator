@@ -75,12 +75,13 @@ class TestPhotoOcrTranslate(unittest.TestCase):
 
         with (
             patch("offlinetranslator.ocr.find_tesseract", return_value="/usr/bin/tesseract"),
+            patch("offlinetranslator.ocr.list_system_tesseract_langs", return_value=installed),
             patch("offlinetranslator.ocr.list_tesseract_langs", return_value=installed),
             patch("offlinetranslator.ocr._run_tesseract_on_bytes", side_effect=_fake_run),
         ):
             # Force Pass 1 to omit deu by pretending Priority didn't include deu in top 4
             with patch("offlinetranslator.ocr._AUTO_TESS_PRIORITY", ("eng", "slk", "ces", "fra")):
-                res = ocr_and_detect_image(_SAMPLE_PNG, lang_hint="auto", target_lang="sk")
+                res = ocr_and_detect_image(_SAMPLE_PNG, lang_hint="auto", target_lang="sk", allow_download=False)
 
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0], "eng+slk+ces+fra")
@@ -177,6 +178,37 @@ class TestPhotoOcrTranslate(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("ExifInterface", ocr_kt)
         self.assertIn("ocrAndDetectImageUri", ocr_kt)
+        self.assertIn("ensureBundledTessData", ocr_kt)
+        self.assertIn("tessDataMirrorUrls", ocr_kt)
+
+        vm_kt = (
+            ROOT / "android/app/src/main/java/app/offlinetranslator/TranslatorViewModel.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("ensureOcrPacksInBackground", vm_kt)
+
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn("ensureBundledOcrTessdata", gradle)
+        self.assertIn("eng.traineddata", gradle)
+        self.assertIn("slk.traineddata", gradle)
+
+        net_cfg = (ROOT / "android/app/src/main/res/xml/network_security_config.xml").read_text(encoding="utf-8")
+        self.assertIn("githubusercontent.com", net_cfg)
+
+    def test_desktop_local_tessdata_respects_lockdown_and_uses_cache(self) -> None:
+        from offlinetranslator.ocr import ensure_local_tessdata, list_local_tesseract_langs
+
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            # Lockdown (allow_download=False) must never attempt network download
+            with patch("urllib.request.urlopen", side_effect=AssertionError("Must not hit network in lockdown")):
+                self.assertIsNone(ensure_local_tessdata("slk", allow_download=False, tessdata_dir=tdir))
+
+            # Pre-populated local cache is reused offline without touching network
+            cached = tdir / "slk.traineddata"
+            cached.write_bytes(b"\x00" * 120_000)
+            with patch("urllib.request.urlopen", side_effect=AssertionError("Must use cached file")):
+                self.assertEqual(ensure_local_tessdata("slk", allow_download=False, tessdata_dir=tdir), cached)
+            self.assertEqual(list_local_tesseract_langs(tdir), ["slk"])
 
 
 if __name__ == "__main__":
