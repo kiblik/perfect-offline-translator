@@ -65,6 +65,7 @@ Get pre-packaged releases from **[offlinetranslator.app](https://offlinetranslat
 
 ### Android
 - Download `perfect-offline-translator-v1.6.3-arm64-v8a.apk` (recommended for modern phones) or install via **[Zapstore](https://zapstore.dev/apps/app.offlinetranslator)**.
+- Add to **[Obtainium](https://github.com/ImranR/Obtainium)** (F-Droid alternative): [<img src="https://github.com/user-attachments/assets/71d9bb49-62ac-4e9f-98fa-4fb85a042aac" alt="Get it on Obtainium" height="75">](http://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/wilderko/perfect-offline-translator)
 - **100% offline engine bundled inside the APK (zero Google Play Services, GrapheneOS ready):** `llama.cpp` (ARMv9 NEON GGUF) + Apache-2.0 **Google LiteRT-LM** runtime + `Sherpa-ONNX` (ASR + VAD + TTS) + `Tesseract 5` OCR + `pdfbox-android`.
 - **Quality-First Automatic Model Selection on First Launch:**
   - **12–16 GB RAM Flagships**: **`TranslateGemma 4B (imatrix i1-Q6_K, 3.19 GB)`** — dedicated 55-language Google translator for maximum idiom & grammar accuracy.
