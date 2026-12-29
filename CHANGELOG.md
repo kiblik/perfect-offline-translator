@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.6.3 (2026-12-29)
+## [1.6.3] - 2026-12-29
 
 ### Added & Improved
 - **🧠 Built-In Apache-2.0 PP-OCRv5 Neural Scene-Text OCR (Android & Desktop)**:
@@ -9,7 +9,7 @@
   - **Automatic Fallback to Tesseract 5:** Non-Latin scripts (Arabic, Greek, Hebrew, Cyrillic, CJK, Devanagari, Thai, …) and scanned PDFs seamlessly fall back to the upgraded illumination-flattened multi-PSM Tesseract 5 engine.
   - **Optional PP-OCRv5 Neural OCR on Desktop:** Automatically uses SHA-256 verified PP-OCRv5 ONNX models on Desktop when `onnxruntime` is available (strictly respecting Offline Network Lockdown), falling back gracefully to upgraded multi-PSM Tesseract 5.
 
-## v1.6.2 (2026-12-29)
+## [1.6.2] - 2026-12-29
 
 ### Fixed & Improved
 - **📷 Camera-Grade Real-World Photo OCR Pipeline (Android & Desktop)**:
@@ -18,7 +18,7 @@
   - **Diacritic-First Multi-Language Ordering (`slk+eng` vs `eng+slk`):** Prioritizes diacritic-rich user/target languages ahead of ASCII-only `eng` in Auto-detect mode so Tesseract 5 preserves native diacritics (`č`, `š`, `ž`, `ý`, `á`, `ľ`, `ô`, …) even on stylized serif cards and vouchers while keeping full English recognition.
   - **Camera Activity-Recreation Resilience (Android):** Persists temporary camera capture path via `rememberSaveable` so `TakePicture` never drops a scanned photo if the system recreates the activity while the camera is open.
 
-## v1.6.1 (2026-12-29)
+## [1.6.1] - 2026-12-29
 
 ### Fixed & Improved
 - **📷 Built-In Offline OCR Packs + Automatic OCR Language Pack Downloads (Android & Desktop)**:
