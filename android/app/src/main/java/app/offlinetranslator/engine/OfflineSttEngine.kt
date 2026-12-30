@@ -28,6 +28,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.GZIPInputStream
 import kotlin.coroutines.coroutineContext
 import kotlin.math.sqrt
 
@@ -46,10 +47,16 @@ class OfflineSttEngine(private val context: Context) {
     private val tag = "OfflineSttEngine"
     val sttDir: File = File(context.filesDir, "stt_models").apply { mkdirs() }
     private val vadFile: File = File(sttDir, SttModelCatalog.SILERO_VAD_FILENAME)
+    private val tinyAsrVadFile: File = File(sttDir, SttModelCatalog.TINYASR_VAD_FILENAME)
+    private val tinyLidFile: File = File(sttDir, SttModelCatalog.TINYLID_FILENAME)
 
     private val asrMutex = Mutex()
     private var loadedKey: String? = null
     private var loadedRecognizer: OfflineRecognizer? = null
+    private var loadedTinyAsrId: String? = null
+    private var loadedTinyAsrHandle: Long = 0L
+    private var loadedTinyAsrLangs: List<String> = emptyList()
+    private var loadedTinyLidHandle: Long = 0L
 
     private val stopRequested = AtomicBoolean(false)
 
@@ -63,8 +70,10 @@ class OfflineSttEngine(private val context: Context) {
             ?.filter { dir ->
                 dir.isDirectory &&
                     File(dir, ".ready").exists() &&
-                    findTokensFile(dir) != null &&
-                    findOnnx(dir, "encoder") != null
+                    (
+                        (findTokensFile(dir) != null && findOnnx(dir, "encoder") != null) ||
+                            File(dir, "model.tzf").let { it.isFile && it.length() > 1_000_000L }
+                    )
             }
             ?.map { it.name }
             ?.toSet()
@@ -75,6 +84,9 @@ class OfflineSttEngine(private val context: Context) {
         stopRecording()
         if (loadedKey?.startsWith(modelId) == true) {
             unloadRecognizerLocked()
+        }
+        if (loadedTinyAsrId == modelId) {
+            unloadTinyAsrLocked()
         }
         val dir = File(sttDir, modelId)
         if (dir.canonicalFile.parentFile == sttDir.canonicalFile && dir.exists()) {
@@ -95,6 +107,9 @@ class OfflineSttEngine(private val context: Context) {
         onProgress: (progress: Float, label: String) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         NetworkGuard.assertNetworkAllowed("ASR model download (${pack.id})")
+        if (pack.type == SttModelType.TINY_ASR) {
+            return@withContext downloadTinyAsrPack(pack, onProgress)
+        }
         val archiveFile = File(sttDir, "${pack.id}.tar.bz2.part")
         val stagingDir = File(sttDir, "${pack.id}.staging")
         val targetDir = File(sttDir, pack.id)
@@ -157,6 +172,119 @@ class OfflineSttEngine(private val context: Context) {
         } catch (t: Throwable) {
             archiveFile.delete()
             if (stagingDir.exists()) stagingDir.deleteRecursively()
+            throw t
+        }
+    }
+
+    /**
+     * Download a Telegram TinyASR INT4 Zipformer pack (.tzf.gz, ~30–38 MB) + tiny Silero VAD (1.8 MB)
+     * + optional 3.7 MB TinyLID spoken language identifier, gunzipping cleanly to disk.
+     */
+    private suspend fun downloadTinyAsrPack(
+        pack: SttModelPack,
+        onProgress: (progress: Float, label: String) -> Unit,
+    ): File {
+        val gzFile = File(sttDir, "${pack.id}.tzf.gz.part")
+        val targetDir = File(sttDir, pack.id)
+        val outModel = File(targetDir, "model.tzf")
+        try {
+            // 1) Ensure Silero VAD for TinyASR (1.8 MB) & Sherpa VAD if absent
+            if (!tinyAsrVadFile.isFile || tinyAsrVadFile.length() < 100_000L) {
+                onProgress(0.02f, "Downloading Silero VAD (1.8 MB)...")
+                val vadGz = File(sttDir, "tinyasr_vad.onnx.gz.part")
+                try {
+                    downloadHttpsFile(SttModelCatalog.TINYASR_VAD_URL, vadGz) { _, _ -> }
+                    gunzipFileSafely(vadGz, tinyAsrVadFile, maxBytes = 20L * 1024L * 1024L)
+                } finally {
+                    vadGz.delete()
+                }
+            }
+            if (!vadFile.isFile || vadFile.length() < 100_000L) {
+                runCatching { tinyAsrVadFile.copyTo(vadFile, overwrite = true) }
+            }
+
+            // 2) Ensure TinyLID 78-language spoken language detector (3.7 MB)
+            if (!tinyLidFile.isFile || tinyLidFile.length() < 500_000L) {
+                onProgress(0.08f, "Downloading TinyLID language detector (3.7 MB)...")
+                val lidGz = File(sttDir, "tinylid.bin.gz.part")
+                try {
+                    downloadHttpsFile(SttModelCatalog.TINYLID_URL, lidGz) { _, _ -> }
+                    gunzipFileSafely(lidGz, tinyLidFile, maxBytes = 25L * 1024L * 1024L)
+                } finally {
+                    lidGz.delete()
+                }
+            }
+
+            // 3) Download compressed .tzf.gz model (~30–38 MB)
+            onProgress(0.14f, "Downloading ${pack.title}...")
+            var lastReport = 0L
+            downloadHttpsFile(pack.downloadUrl, gzFile) { got, total ->
+                val denom = if (total > 0L) total else pack.sizeBytesEstimate
+                val now = System.currentTimeMillis()
+                if (now - lastReport > 180) {
+                    lastReport = now
+                    val pct = 0.14f + (got.toFloat() / denom.toFloat()).coerceIn(0f, 1f) * 0.74f
+                    onProgress(
+                        pct,
+                        "TinyASR: %.1f / %.1f MB".format(got / (1024.0 * 1024.0), denom / (1024.0 * 1024.0)),
+                    )
+                }
+            }
+
+            if (!coroutineContext.isActive) {
+                gzFile.delete()
+                error("Voice recognition download cancelled.")
+            }
+
+            onProgress(0.90f, "Decompressing TinyASR model...")
+            targetDir.mkdirs()
+            val tmpTzf = File(targetDir, "model.tzf.part")
+            try {
+                gunzipFileSafely(gzFile, tmpTzf, maxBytes = 120L * 1024L * 1024L)
+                if (tmpTzf.length() < 1_000_000L) {
+                    error("Decompressed TinyASR model is unexpectedly small.")
+                }
+                if (outModel.exists()) outModel.delete()
+                if (!tmpTzf.renameTo(outModel)) {
+                    tmpTzf.copyTo(outModel, overwrite = true)
+                    tmpTzf.delete()
+                }
+            } finally {
+                tmpTzf.delete()
+                gzFile.delete()
+            }
+            File(targetDir, ".ready").writeText("tinyasr\n")
+            onProgress(1f, "${pack.title} ready (100% offline)")
+            return targetDir
+        } catch (t: Throwable) {
+            gzFile.delete()
+            throw t
+        }
+    }
+
+    private fun gunzipFileSafely(gzSource: File, dest: File, maxBytes: Long) {
+        val part = File(dest.parentFile, "${dest.name}.gunzip")
+        var total = 0L
+        try {
+            GZIPInputStream(BufferedInputStream(gzSource.inputStream())).use { gis ->
+                FileOutputStream(part).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = gis.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) error("Decompressed ASR file exceeded safety size limit.")
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            if (dest.exists()) dest.delete()
+            if (!part.renameTo(dest)) {
+                part.copyTo(dest, overwrite = true)
+                part.delete()
+            }
+        } catch (t: Throwable) {
+            part.delete()
             throw t
         }
     }
@@ -384,9 +512,75 @@ class OfflineSttEngine(private val context: Context) {
     }
 
     /**
+     * Hold-to-Talk (Push-to-Talk) capture for Bluetooth Multi-Device Discussions:
+     * Never cuts off mid-sentence on pauses — keeps recording until stopRecording() is invoked on button release!
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun recordPushToTalkAndTranscribe(
+        pack: SttModelPack,
+        langHint: String = "auto",
+        onLevel: (level: Float) -> Unit = {},
+        onTranscribing: () -> Unit = {},
+    ): SttResult = withContext(Dispatchers.IO) {
+        stopRequested.set(false)
+        val minBuf = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(VAD_WINDOW_SAMPLES * 4)
+
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            minBuf * 2,
+        )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            error("Could not initialize microphone for Push-to-Talk.")
+        }
+
+        val pcmBuf = ShortArray(VAD_WINDOW_SAMPLES)
+        val floatChunk = FloatArray(VAD_WINDOW_SAMPLES)
+        val allSamples = FloatArrayList(SAMPLE_RATE * 15)
+        val maxSamples = SAMPLE_RATE * 60 // Up to 60s uninterrupted thought while holding button
+
+        try {
+            recorder.startRecording()
+            while (coroutineContext.isActive && !stopRequested.get() && allSamples.size < maxSamples) {
+                val read = recorder.read(pcmBuf, 0, pcmBuf.size)
+                if (read <= 0) continue
+                var sumSq = 0.0
+                for (i in 0 until read) {
+                    val f = pcmBuf[i] / 32768.0f
+                    floatChunk[i] = f
+                    sumSq += f * f
+                }
+                val rms = sqrt(sumSq / read).toFloat().coerceIn(0f, 1f)
+                allSamples.append(floatChunk, read)
+                onLevel((rms * 5f).coerceIn(0f, 1f))
+            }
+        } finally {
+            try {
+                recorder.stop()
+            } catch (_: Throwable) {
+            }
+            recorder.release()
+        }
+
+        val captured = allSamples.toFloatArray()
+        if (captured.size < SAMPLE_RATE / 5) {
+            return@withContext SttResult("", "", pack.engineBadge, 0L)
+        }
+        onTranscribing()
+        transcribeSamples(pack, captured, langHint)
+    }
+
+    /**
      * Continuous Real-Time Live Translation session:
      * Streams microphone audio through Silero VAD v5, auto-segments natural utterances on 0.65s pauses,
-     * transcribes each utterance locally via Sherpa-ONNX, and invokes onUtterance() for instant translation + TTS.
+     * transcribes each utterance locally via Sherpa-ONNX or TinyASR, and invokes onUtterance() for instant translation + TTS.
      */
     @SuppressLint("MissingPermission")
     suspend fun runLiveSession(
@@ -399,7 +593,11 @@ class OfflineSttEngine(private val context: Context) {
         stopRequested.set(false)
         // Pre-load ASR model before opening live mic so the first utterance translates with minimal latency
         asrMutex.withLock {
-            ensureRecognizerLoadedLocked(pack, langHintProvider())
+            if (pack.type == SttModelType.TINY_ASR) {
+                ensureTinyAsrLoadedLocked(pack)
+            } else {
+                ensureRecognizerLoadedLocked(pack, langHintProvider())
+            }
         }
 
         val minBuf = AudioRecord.getMinBufferSize(
@@ -518,6 +716,9 @@ class OfflineSttEngine(private val context: Context) {
         langHint: String = "auto",
     ): SttResult = asrMutex.withLock {
         val t0 = System.currentTimeMillis()
+        if (pack.type == SttModelType.TINY_ASR) {
+            return@withLock transcribeWithTinyAsrLocked(pack, samples, langHint, t0)
+        }
         val recognizer = ensureRecognizerLoadedLocked(pack, langHint)
         val stream = recognizer.createStream()
         try {
@@ -613,6 +814,7 @@ class OfflineSttEngine(private val context: Context) {
                     debug = false,
                 )
             }
+            SttModelType.TINY_ASR -> error("TinyASR uses native TinyAsrBridge, not Sherpa OfflineRecognizer.")
         }
 
         val cfg = OfflineRecognizerConfig(
@@ -625,6 +827,84 @@ class OfflineSttEngine(private val context: Context) {
         loadedKey = key
         loadedRecognizer = rec
         return rec
+    }
+
+    private fun ensureTinyAsrLoadedLocked(pack: SttModelPack): Pair<Long, List<String>> {
+        if (!TinyAsrBridge.isAvailable) {
+            error("Native TinyASR runtime (libtinyasr_jni.so) is not available on this ABI.")
+        }
+        if (loadedTinyAsrId == pack.id && loadedTinyAsrHandle != 0L) {
+            return loadedTinyAsrHandle to loadedTinyAsrLangs
+        }
+        unloadTinyAsrLocked()
+        val dir = File(sttDir, pack.id)
+        val modelFile = File(dir, "model.tzf")
+        if (!modelFile.isFile) error("Missing model.tzf for ${pack.id}.")
+        val vad = when {
+            tinyAsrVadFile.isFile && tinyAsrVadFile.length() > 100_000L -> tinyAsrVadFile
+            vadFile.isFile && vadFile.length() > 100_000L -> vadFile
+            else -> error("Missing Silero VAD file for TinyASR.")
+        }
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val handle = TinyAsrBridge.nativeLoadModel(modelFile.absolutePath, vad.absolutePath, threads)
+        if (handle == 0L) {
+            error("Failed to initialize Telegram TinyASR model (${pack.id}).")
+        }
+        val langsCsv = TinyAsrBridge.nativeGetLanguages(handle)
+        val langs = langsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        loadedTinyAsrId = pack.id
+        loadedTinyAsrHandle = handle
+        loadedTinyAsrLangs = langs
+        Log.i(tag, "Loaded TinyASR ${pack.id} langs=$langs threads=$threads")
+
+        if (loadedTinyLidHandle == 0L && tinyLidFile.isFile && tinyLidFile.length() > 500_000L) {
+            loadedTinyLidHandle = TinyAsrBridge.nativeLoadLid(
+                tinyLidFile.absolutePath,
+                vad.absolutePath,
+                threads.coerceAtMost(2),
+            )
+        }
+        return handle to langs
+    }
+
+    private fun transcribeWithTinyAsrLocked(
+        pack: SttModelPack,
+        samples: FloatArray,
+        langHint: String,
+        t0: Long,
+    ): SttResult {
+        val (handle, modelLangs) = ensureTinyAsrLoadedLocked(pack)
+        var lidLang: String? = null
+        if ((langHint.isBlank() || langHint == "auto") && modelLangs.size > 1 && loadedTinyLidHandle != 0L) {
+            val rawLid = TinyAsrBridge.nativeDetectLang(
+                loadedTinyLidHandle,
+                samples,
+                modelLangs.joinToString(","),
+            )
+            val candidate = rawLid.substringBefore(':').trim()
+            if (candidate.isNotEmpty()) lidLang = candidate
+        }
+        val chosenLang = TinyAsrBridge.pickModelLanguage(modelLangs, langHint, lidLang)
+        val rawJson = TinyAsrBridge.nativeTranscribe(handle, chosenLang, samples, beam = 4)
+        val cleaned = TinyAsrBridge.parseTranscriptJson(rawJson)
+        val detLang = if (langHint.isBlank() || langHint == "auto") {
+            lidLang?.lowercase()?.ifBlank { null }
+                ?: if (cleaned.length >= 3) LanguageDetector.detect(cleaned).code else chosenLang.substringBefore('-').lowercase()
+        } else {
+            langHint
+        }
+        val dur = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+        Log.i(tag, "TinyASR (${pack.id}, lang=$chosenLang) ${dur}ms [${detLang}]: chars=${cleaned.length}")
+        return SttResult(cleaned, detLang, pack.engineBadge, dur)
+    }
+
+    private fun unloadTinyAsrLocked() {
+        if (loadedTinyAsrHandle != 0L) {
+            runCatching { TinyAsrBridge.nativeFreeModel(loadedTinyAsrHandle) }
+            loadedTinyAsrHandle = 0L
+        }
+        loadedTinyAsrId = null
+        loadedTinyAsrLangs = emptyList()
     }
 
     private fun unloadRecognizerLocked() {
@@ -651,6 +931,11 @@ class OfflineSttEngine(private val context: Context) {
     fun release() {
         stopRecording()
         unloadRecognizerLocked()
+        unloadTinyAsrLocked()
+        if (loadedTinyLidHandle != 0L) {
+            runCatching { TinyAsrBridge.nativeFreeLid(loadedTinyLidHandle) }
+            loadedTinyLidHandle = 0L
+        }
     }
 }
 

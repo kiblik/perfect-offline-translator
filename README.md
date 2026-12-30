@@ -32,9 +32,14 @@ Unlike conventional offline translators that translate mechanically word-by-word
   - Automatically reads non-copyable scanned PDFs and `.png`/`.jpg`/`.webp` images via open-source **Tesseract 5** (bundled on Android — works on GrapheneOS with zero Play Services; local `tesseract` CLI on Desktop).
 - **🔒 Settings & Offline Network Lockdown:**
   - In-app Network Kill-Switch hard-blocks all downloads/LAN sockets once models/TTS/ASR/OCR are downloaded, plus 1-tap shortcut to revoke Android/GrapheneOS OS Network permission.
-- **100% Offline Studio Speech Recognition (ASR) & Live Voice Interpreter:**
-  - Powered by on-device **Sherpa-ONNX** (**NVIDIA Parakeet-TDT 0.6B v3** across 25 EU languages + **OpenAI Whisper Large-v3-Turbo** across 99 global languages + **Silero VAD v5**).
+- **📡 100% Offline Multi-Device Bluetooth Group Discussion (Android — 2–8+ Phones):**
+  - Connect nearby Android phones around a table with a 4-digit Room Code over **Bluetooth only** (BLE L2CAP Connection-Oriented Channels + AES-256-GCM encryption + multi-hop TTL relay — zero Wi-Fi, zero internet, works in Airplane Mode with Bluetooth ON).
+  - Ergonomic **Hold-to-Talk** (zero premature pause cut-offs) + text fallback translates every speaker live into each participant's own chosen target language with optional Auto-Speak TTS.
+- **🎙️ 100% Offline Studio Speech Recognition (ASR) & Live Voice Interpreter:**
+  - Features **Telegram TinyASR** (ultra-light **30–38 MB** Apache-2.0 INT4 Zipformer packs across 75 languages — **5.6% Slovak / 5.3% Czech WER**, ~48× real-time on mobile — + 3.7 MB 78-language spoken **TinyLID**) alongside **Sherpa-ONNX** (**NVIDIA Parakeet-TDT 0.6B v3** across 25 EU languages + **OpenAI Whisper Large-v3-Turbo** across 99 global languages + **Silero VAD v5**).
   - Supports **🎤 Dictate** and continuous hands-free **🎙️ Live Translation** (2-Way Auto Conversation + echo-free Auto-Speak) across Android and Desktop.
+- **🔥 Optional 18+ Vulgar Translator Mode (Slovak / Ostrava / Prague — Opt-In, OFF by Default):**
+  - Enable in Settings to unlock simplified profanity target modes (`Slovenčina Vulgárna 🔥`, `Čeština — Ostrava Vulgární 🔥`, `Čeština — Praha Vulgární 🔥`) powered by our custom fine-tuned 100% offline **Gemma-3 4B Vulgar SK/CZ GGUF** (downloadable on demand on Android & auto-imported into local Ollama on Desktop).
 - **100% Offline Neural Text-to-Speech (TTS) & 1-Tap Copy:**
   - Powered by on-device **Sherpa-ONNX** (**Kokoro-82M Studio Multi-Lang** + **44 Piper/VITS neural voices** covering 47+ languages including Slovak `sk_SK-lili-medium`, Czech, German, English, Spanish, French, Japanese, and Chinese) with instant zero-download fallback to OS offline TTS.
   - Prominent 1-tap **🔊 Listen** and **📋 Copy** buttons on translations and history entries across Android, Linux GTK 4, and Desktop Web UI.
@@ -64,7 +69,7 @@ Arabic (Saudi Arabia, Egypt), Bengali, Bulgarian, Catalan, Chinese (Simplified, 
 Get pre-packaged releases from **[offlinetranslator.app](https://offlinetranslator.app)** or **[GitHub Releases](https://github.com/wilderko/perfect-offline-translator/releases)**:
 
 ### Android
-- Download `perfect-offline-translator-v1.6.3-arm64-v8a.apk` (recommended for modern phones) or install via **[Zapstore](https://zapstore.dev/apps/app.offlinetranslator)**.
+- Download `perfect-offline-translator-v1.7.0-arm64-v8a.apk` (recommended for modern phones) or install via **[Zapstore](https://zapstore.dev/apps/app.offlinetranslator)**.
 - **100% offline engine bundled inside the APK (zero Google Play Services, GrapheneOS ready):** `llama.cpp` (ARMv9 NEON GGUF) + Apache-2.0 **Google LiteRT-LM** runtime + `Sherpa-ONNX` (ASR + VAD + TTS) + `Tesseract 5` OCR + `pdfbox-android`.
 - **Quality-First Automatic Model Selection on First Launch:**
   - **12–16 GB RAM Flagships**: **`TranslateGemma 4B (imatrix i1-Q6_K, 3.19 GB)`** — dedicated 55-language Google translator for maximum idiom & grammar accuracy.
@@ -107,8 +112,8 @@ Download `Perfect_Offline_Translator-x86_64.AppImage` from GitHub Releases, make
 
 **Or from `.tar.gz` archive:**
 ```bash
-tar xzf perfect-offline-translator-v1.6.3-linux.tar.gz
-cd perfect-offline-translator-v1.6.3-linux
+tar xzf perfect-offline-translator-v1.7.0-linux.tar.gz
+cd perfect-offline-translator-v1.7.0-linux
 pip install -r requirements.txt
 ollama pull translategemma:4b
 ./linux/install-linux-app.sh
@@ -127,8 +132,8 @@ nix run github:wilderko/perfect-offline-translator#cli      # CLI
 
 **Or script installer (Apple Silicon & Intel):**
 ```bash
-unzip perfect-offline-translator-v1.6.3-macos.zip
-cd perfect-offline-translator-v1.6.3-macos
+unzip perfect-offline-translator-v1.7.0-macos.zip
+cd perfect-offline-translator-v1.7.0-macos
 ./macos/install-macos.sh
 ```
 Compiles a native Mach-O launcher, ad-hoc signs `Perfect Offline Translator.app` into `/Applications`, sets up Python 3.10+ venv, runs a launch smoke test, and pulls `translategemma:12b` locally into Ollama.
@@ -139,7 +144,7 @@ Compiles a native Mach-O launcher, ad-hoc signs `Perfect Offline Translator.app`
 2. Double-click **`PerfectOfflineTranslator.exe`** — all data (`.\data\`) stays inside the unzipped folder (no `%LOCALAPPDATA%` or Registry writes).
 3. Uses existing local Ollama automatically, or run **`Setup-Portable-Ollama.bat`** once to unpack zero-admin portable Ollama into `.\ollama\` + `.\models\` inside the same folder!
 
-**Or script installer (`perfect-offline-translator-v1.6.3-windows.zip`):**
+**Or script installer (`perfect-offline-translator-v1.7.0-windows.zip`):**
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\windows\install-windows.ps1
 ```

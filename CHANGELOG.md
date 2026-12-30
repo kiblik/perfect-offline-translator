@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0] - 2026-12-30
+
+### Added & Improved
+- **🎙️ Telegram TinyASR Ultra-Light Offline Speech-to-Text (Android & Desktop)**:
+  - Compiled Telegram's zero-dependency Apache-2.0 **TinyASR + TinyLID** Rust library natively for Android (`arm64-v8a`, `x86_64` with 16 KB page alignment) and Linux x64.
+  - Added 21 modular **30–38 MB** downloadable INT4 Zipformer language packs covering 75 languages (`pl-cs-sk` = **30.3 MB**, **5.6% Slovak WER / 5.3% Czech WER**, ~48× real-time on mobile) plus automatic 3.7 MB `tinylid.bin` 78-language spoken identification and search/filtering in the Models tab.
+- **📡 100% Offline Multi-Device Bluetooth Group Discussion Mode (Android)**:
+  - Added **BT Group** live multi-phone discussion mode (supports 2–8+ Android phones around a table over **Bluetooth only** — zero internet, zero Wi-Fi, zero SIM, zero Google Play Services, works in Airplane Mode with Bluetooth ON).
+  - Inspired by FIPS BLE L2CAP transport: opens **BLE L2CAP Connection-Oriented Channels** (API 29+, zero OS pairing popups) with Classic RFCOMM fallback, 4-digit Room PIN with **AES-256-GCM** end-to-end room encryption, multi-hop TTL flood relay across connected neighbors, ergonomic **Hold-to-Talk** (zero premature pause cut-offs), text fallback, and per-device live offline translation + optional Auto-Speak TTS into each participant's chosen target language.
+- **🔥 Optional 18+ Slovak & Czech Vulgar Translator Mode (Android & Desktop — Opt-In, OFF by Default)**:
+  - Added an explicit opt-in **Vulgar Mode (18+ Optional • SK / Ostrava / Praha)** toggle in Settings unlocking three custom simplified profanity targets (`Slovenčina Vulgárna 🔥`, `Čeština — Ostrava Vulgární 🔥`, `Čeština — Praha Vulgární 🔥`).
+  - Powered by our custom fine-tuned 100% offline **Gemma-3 4B Vulgar SK/CZ GGUF** (`perfect-vulgar-sk-cz-4b-q3_k_m.gguf`), downloadable on demand inside Android or auto-imported into local Ollama on Desktop with zero cloud dependency.
+
 ## [1.6.3] - 2026-12-29
 
 ### Added & Improved

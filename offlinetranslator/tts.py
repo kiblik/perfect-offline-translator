@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .config import DATA_DIR, get_language
+from .config import DATA_DIR, get_language, tts_lang_code
 
 TTS_VOICES_DIR = DATA_DIR / "tts_voices"
 _SHERPA_TTS_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
@@ -414,6 +414,7 @@ class OfflineTtsManager:
             cleaned = cleaned[:5000]
         speed = max(0.5, min(2.0, float(speed)))
 
+        lang_code = tts_lang_code(lang_code)
         # 1) Try explicit installed Sherpa voice if requested, otherwise best match for lang_code
         pack: TtsVoiceSpec | None = None
         if voice_id and voice_id in self.list_installed_ids():

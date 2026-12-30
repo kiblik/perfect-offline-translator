@@ -33,7 +33,7 @@
       tts_voices_title: "🔊 Offline neurónové hlasy (Text-to-Speech)",
       tts_voices_sub: "Sherpa-ONNX (Kokoro-82M + Piper VITS + Coqui/MMS) beží 100 % offline. Stiahnite si hlasy pre jazyky, ktoré chcete počúvať.",
       stt_models_title: "🎤 Offline rozpoznávanie reči (ASR / Live tlmočník)",
-      stt_models_sub: "NVIDIA Parakeet-TDT 0.6B v3 a OpenAI Whisper Large-v3-Turbo bežia 100 % lokálne cez Sherpa-ONNX pre diktovanie aj živý preklad.",
+      stt_models_sub: "Telegram TinyASR (ultra-ľahké 30–37 MB balíky, 5,6 % SK / 5,3 % CZ WER), NVIDIA Parakeet-TDT 0.6B v3 a Whisper Large-v3-Turbo bežia 100 % lokálne pre diktovanie aj živý preklad.",
       live_btn: "Live",
       live_title: "Živý offline tlmočník",
       live_autospeak: "Automaticky čítať",
@@ -152,6 +152,12 @@
       update_up_to_date_toast: "✓ Máte najnovšiu verziu ({current})",
       plugin_tip_title: "⚡ Plugin pre preklad označeného textu",
       plugin_tip_body: "Načítajte pribalené rozšírenie browser-extension/ v Chrome, Brave, Edge alebo Firefoxe (alebo systémový skript pre Linux/macOS/Windows) pre okamžitý offline preklad označeného textu.",
+      vulgar_mode_title: "🔥 Vulgárny režim (18+ voliteľný • SK / Ostrava / Praha)",
+      vulgar_mode_sub: "Predvolene vypnuté. Pridá cieľové jazyky Slovenská vulgárna, Ostravská vulgárna a Pražská vulgárna čeština so špeciálne dotrénovaným 100 % offline 4B GGUF modelom (~1,96 GB).",
+      vulgar_install_btn: "⬇ Stiahnuť a nainštalovať vulgárny 4B model (~1,96 GB)",
+      vulgar_installed_ok: "✓ Vulgárny 4B model (perfect-vulgar-sk-cz) je nainštalovaný 100 % offline",
+      vulgar_enabled_toast: "🔥 Vulgárny režim (SK / Ostrava / Praha) zapnutý",
+      vulgar_disabled_toast: "Vulgárny režim vypnutý",
     },
     en: {
       tagline: "Context-Aware Offline Translator",
@@ -184,7 +190,7 @@
       tts_voices_title: "🔊 Offline Neural Voices (Text-to-Speech)",
       tts_voices_sub: "Sherpa-ONNX (Kokoro-82M + Piper VITS + Coqui/MMS) runs 100% offline. Download neural voices for the languages you want read aloud.",
       stt_models_title: "🎤 Offline Speech Recognition (ASR / Live Interpreter)",
-      stt_models_sub: "NVIDIA Parakeet-TDT 0.6B v3 & OpenAI Whisper Large-v3-Turbo run 100% locally via Sherpa-ONNX for dictation and live translation.",
+      stt_models_sub: "Telegram TinyASR (ultra-light 30–37 MB packs, 5.6% SK / 5.3% CZ WER), NVIDIA Parakeet-TDT 0.6B v3 & Whisper Large-v3-Turbo run 100% locally for dictation and live translation.",
       live_btn: "Live",
       live_title: "Live Offline Interpreter",
       live_autospeak: "Auto-speak",
@@ -303,6 +309,12 @@
       update_up_to_date_toast: "✓ You have the latest version ({current})",
       plugin_tip_title: "⚡ Highlight-to-Translate Plugin",
       plugin_tip_body: "Load the bundled browser-extension/ in Chrome, Brave, Edge, or Firefox (or run our Linux/macOS/Windows helper) to translate highlighted text on any webpage or app 100% offline.",
+      vulgar_mode_title: "🔥 Vulgar Mode (18+ Optional • SK / Ostrava / Praha)",
+      vulgar_mode_sub: "Off by default. Adds Slovak Vulgar, Ostrava Vulgar Czech & Prague Vulgar Czech targets backed by an optional custom-trained 100% offline 4B GGUF model (~1.96 GB).",
+      vulgar_install_btn: "⬇ Download & Install Vulgar 4B Model (~1.96 GB)",
+      vulgar_installed_ok: "✓ Custom Vulgar 4B model (perfect-vulgar-sk-cz) is installed 100% offline",
+      vulgar_enabled_toast: "🔥 Vulgar Mode (SK / Ostrava / Praha) enabled",
+      vulgar_disabled_toast: "Vulgar Mode disabled",
     },
   };
 
@@ -320,6 +332,10 @@
     networkLockdown: false,
     doubleCopyHotkey: false,
     updateCheck: false,
+    vulgarMode: false,
+    vulgarModelInstalled: false,
+    vulgarLanguages: [],
+    vulgarInstalling: false,
     updateInfo: null,
     hotkeySupported: false,
     ocrAvailable: false,
@@ -473,6 +489,27 @@
     const ucCb = $("update-check-cb");
     if (ucCb) ucCb.checked = !!state.updateCheck;
 
+    const vCb = $("vulgar-mode-cb");
+    if (vCb) vCb.checked = !!state.vulgarMode;
+    const vAct = $("vulgar-model-actions");
+    if (vAct) vAct.classList.toggle("hidden", !state.vulgarMode);
+    const vBtn = $("vulgar-install-btn");
+    const vSt = $("vulgar-model-status");
+    if (vBtn && vSt) {
+      if (state.vulgarModelInstalled) {
+        vBtn.classList.add("hidden");
+        vSt.textContent = t("vulgar_installed_ok");
+        vSt.style.color = "var(--success)";
+      } else {
+        vBtn.classList.remove("hidden");
+        vBtn.disabled = !!state.vulgarInstalling || !!state.networkLockdown;
+        if (!state.vulgarInstalling) {
+          vSt.textContent = "";
+          vSt.style.color = "";
+        }
+      }
+    }
+
     const hkCb = $("double-copy-hotkey-cb");
     if (hkCb) hkCb.checked = !!state.doubleCopyHotkey;
     const hkCard = $("hotkey-card");
@@ -546,6 +583,12 @@
     addOpt(srcSel, "auto", `✦ ${t("auto_detect")}`);
     addOpt(gSrc, "*", t("any_lang"));
     addOpt(gTgt, "*", t("any_lang"));
+
+    if (state.vulgarMode && state.vulgarLanguages.length > 0) {
+      state.vulgarLanguages.forEach((vl) => {
+        addOpt(tgtSel, vl.code, langLabel(vl));
+      });
+    }
 
     state.languages.forEach((l) => {
       const lbl = langLabel(l);
@@ -736,6 +779,9 @@
       state.networkLockdown = !!data.network_lockdown;
       state.doubleCopyHotkey = !!data.double_copy_hotkey;
       state.updateCheck = !!data.update_check;
+      state.vulgarMode = !!data.vulgar_mode;
+      state.vulgarModelInstalled = !!data.vulgar_model_installed;
+      state.vulgarLanguages = data.vulgar_languages || [];
       state.hotkeySupported = !!data.hotkey_supported;
       state.ocrAvailable = !!(data.ocr && data.ocr.available);
       state.ttsInstalledCount = data.tts_installed_count || 0;
@@ -2062,6 +2108,75 @@
   $("update-banner-close").addEventListener("click", () => {
     $("update-banner").classList.add("hidden");
   });
+
+  if ($("vulgar-mode-cb")) {
+    $("vulgar-mode-cb").addEventListener("change", async (e) => {
+      const enabled = !!e.target.checked;
+      try {
+        const r = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vulgar_mode: enabled }),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          state.vulgarMode = !!d.vulgar_mode;
+          state.vulgarModelInstalled = !!d.vulgar_model_installed;
+          if (!state.vulgarMode && ($("target-lang").value || "").startsWith("vulgar-")) {
+            $("target-lang").value = "en";
+          }
+          populateLanguages();
+          updateSettingsReadinessUI();
+          showToast(state.vulgarMode ? t("vulgar_enabled_toast") : t("vulgar_disabled_toast"));
+        }
+      } catch (_) {}
+    });
+  }
+
+  if ($("vulgar-install-btn")) {
+    $("vulgar-install-btn").addEventListener("click", async () => {
+      if (state.vulgarInstalling) return;
+      state.vulgarInstalling = true;
+      updateSettingsReadinessUI();
+      const stEl = $("vulgar-model-status");
+      stEl.style.color = "";
+      stEl.textContent = "Downloading custom Vulgar 4B GGUF (~1.96 GB)...";
+      try {
+        const res = await fetch("/api/vulgar/install", { method: "POST" });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue;
+            const ev = JSON.parse(line.slice(6));
+            if (ev.error) throw new Error(ev.error);
+            if (ev.status) stEl.textContent = `${ev.status} (${ev.percent || 0}%)`;
+            if (ev.done) {
+              state.vulgarModelInstalled = true;
+              showToast(t("vulgar_installed_ok"));
+              bootstrap();
+            }
+          }
+        }
+      } catch (err) {
+        stEl.style.color = "var(--danger)";
+        stEl.textContent = `Error: ${err.message}`;
+      } finally {
+        state.vulgarInstalling = false;
+        updateSettingsReadinessUI();
+      }
+    });
+  }
 
   $("ui-lang-btn").addEventListener("click", () => {
     state.uiLang = state.uiLang === "sk" ? "en" : "sk";

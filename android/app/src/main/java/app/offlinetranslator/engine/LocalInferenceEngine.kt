@@ -74,6 +74,9 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
     private var lastGgufMaxTokens: Int = 768
 
     @Volatile
+    private var lastGgufVulgarSampling: Boolean = false
+
+    @Volatile
     private var lastGgufStreamClean: Boolean = false
 
     @Volatile
@@ -305,14 +308,18 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
                     promptReq.text.length <= 160 -> 256
                     else -> 768
                 }
-                if (targetMaxTokens != lastGgufMaxTokens) {
+                val isVulgarReq = loadedProfile == "vulgar_sk_cz" || LanguageCatalog.isVulgarCode(promptReq.targetLang.code)
+                val targetTemp = if (isVulgarReq) 0.30f else 0.05f
+                val targetTopP = if (isVulgarReq) 0.90f else 0.95f
+                val targetRepeatPenalty = if (isVulgarReq) 1.06f else 1.0f
+                if (targetMaxTokens != lastGgufMaxTokens || isVulgarReq != lastGgufVulgarSampling) {
                     try {
                         LlamaBridge.updateGenerateParams(
-                            0.05f,
+                            targetTemp,
                             targetMaxTokens,
-                            0.95f,
+                            targetTopP,
                             64,
-                            1.0f,
+                            targetRepeatPenalty,
                             2048,
                             lastGgufThreads,
                             true,
@@ -321,6 +328,7 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
                             0,
                         )
                         lastGgufMaxTokens = targetMaxTokens
+                        lastGgufVulgarSampling = isVulgarReq
                     } catch (_: Throwable) {
                     }
                 }
@@ -328,6 +336,7 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
                 // Reuse KV-cache prefix across translations in the same language pair via generateContinueStream:
                 // skips re-prefilling the ~75-token TranslateGemma/LLM instruction header on every word/sentence!
                 val canReuseKvPrefix = loadedProfile != "hymt3" &&
+                    !isVulgarReq &&
                     lastGgufStreamClean &&
                     prompt != lastGgufPrompt
 
@@ -694,7 +703,21 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
     }
 
     private fun buildBestPrompt(req: PromptRequest, profile: String): String {
-        if (profile == "translategemma") {
+        if (LanguageCatalog.isVulgarCode(req.targetLang.code)) {
+            val dedicated = profile == "vulgar_sk_cz"
+            if (dedicated) {
+                return PromptBuilder.buildVulgarPrompt(req, dedicatedVulgarModel = true)
+            }
+            val usr = PromptBuilder.buildVulgarUserBody(req, dedicatedVulgarModel = false)
+            return try {
+                val templated = LlamaBridge.applyChatTemplate(listOf("user" to usr), true)
+                val base = if (!templated.isNullOrBlank()) templated else PromptBuilder.buildVulgarPrompt(req, dedicatedVulgarModel = false)
+                if (profile == "qwen_nothink" && !base.endsWith("</think>\n")) "$base<think>\n\n</think>\n" else base
+            } catch (_: Throwable) {
+                PromptBuilder.buildVulgarPrompt(req, dedicatedVulgarModel = false)
+            }
+        }
+        if (profile == "translategemma" || profile == "vulgar_sk_cz") {
             // Canonical native turn wrapper emitted directly (Gemma 3)
             return PromptBuilder.buildOnDevicePrompt(req, profile)
         }

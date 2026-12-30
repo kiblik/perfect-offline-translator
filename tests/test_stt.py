@@ -33,11 +33,14 @@ def _make_pcm16_wav(sr: int = 16000, nframes: int = 3200, channels: int = 1) -> 
 
 class TestOfflineSttAndHyMt3(unittest.TestCase):
     def test_stt_catalog_urls_and_selection(self):
-        self.assertGreaterEqual(len(STT_MODEL_CATALOG), 3)
+        self.assertGreaterEqual(len(STT_MODEL_CATALOG), 10)
+        allowed_prefixes = (
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/",
+            "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/",
+        )
         for m in STT_MODEL_CATALOG:
-            self.assertTrue(
-                m.download_url.startswith("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/")
-            )
+            self.assertTrue(m.download_url.startswith(allowed_prefixes), f"Unexpected URL: {m.download_url}")
+        self.assertTrue(any(m.id == "tinyasr-pl-cs-sk" and m.kind == "tinyasr" for m in STT_MODEL_CATALOG))
 
         with tempfile.TemporaryDirectory() as tmp:
             mgr = OfflineSttManager(Path(tmp))

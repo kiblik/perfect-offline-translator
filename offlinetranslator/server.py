@@ -25,6 +25,10 @@ from .config import (
     RECOMMENDED_OFFLINE_MODELS,
     STATIC_DIR,
     TONES,
+    VULGAR_GGUF_FILENAME,
+    VULGAR_GGUF_URL,
+    VULGAR_LANGUAGES,
+    VULGAR_OLLAMA_MODEL_NAME,
     get_language,
 )
 from .documents import (
@@ -111,6 +115,7 @@ def create_app(
     lockdown_file = (store.db_path.parent / ".network_lockdown")
     hotkey_file = (store.db_path.parent / ".double_copy_hotkey")
     update_check_file = (store.db_path.parent / ".update_check")
+    vulgar_mode_file = (store.db_path.parent / ".vulgar_mode")
     update_result: dict[str, Any] = {}
     update_lock = threading.Lock()
 
@@ -152,6 +157,27 @@ def create_app(
             update_check_file.write_text("1\n", encoding="utf-8")
         else:
             update_check_file.unlink(missing_ok=True)
+
+    def _is_vulgar_mode_enabled() -> bool:
+        return vulgar_mode_file.is_file()
+
+    def _set_vulgar_mode_enabled(enabled: bool) -> None:
+        if enabled:
+            vulgar_mode_file.parent.mkdir(parents=True, exist_ok=True)
+            vulgar_mode_file.write_text("1\n", encoding="utf-8")
+        else:
+            vulgar_mode_file.unlink(missing_ok=True)
+
+    def _is_vulgar_model_installed(models_list: list[dict[str, Any]] | None = None) -> bool:
+        try:
+            items = models_list if models_list is not None else [m.to_dict() for m in client.list_models()]
+        except Exception:
+            items = []
+        return any(
+            (m.get("name") or "").lower().startswith(VULGAR_OLLAMA_MODEL_NAME)
+            or "vulgar" in (m.get("name") or "").lower()
+            for m in items
+        )
 
     doc_jobs: dict[str, _DocumentJob] = {}
     doc_jobs_lock = threading.Lock()
@@ -197,6 +223,19 @@ def create_app(
                 "network_lockdown": _is_network_locked(),
                 "double_copy_hotkey": _is_double_copy_enabled(),
                 "update_check": _is_update_check_enabled(),
+                "vulgar_mode": _is_vulgar_mode_enabled(),
+                "vulgar_model_installed": _is_vulgar_model_installed(models_list),
+                "vulgar_model_name": VULGAR_OLLAMA_MODEL_NAME,
+                "vulgar_languages": [
+                    {
+                        "code": l.code,
+                        "bcp47": l.bcp47,
+                        "name_en": l.name_en,
+                        "name_sk": l.name_sk,
+                        "native": l.native,
+                    }
+                    for l in VULGAR_LANGUAGES
+                ],
                 "hotkey_supported": hotkey_controller is not None,
                 "ocr": ocr_status(),
                 "tts_installed_count": len(tts_mgr.list_installed_ids()),
@@ -918,16 +957,111 @@ def create_app(
                 _set_double_copy_enabled(bool(body["double_copy_hotkey"]))
             if "update_check" in body:
                 _set_update_check_enabled(bool(body["update_check"]))
+            if "vulgar_mode" in body:
+                _set_vulgar_mode_enabled(bool(body["vulgar_mode"]))
         return jsonify(
             {
                 "network_lockdown": _is_network_locked(),
                 "double_copy_hotkey": _is_double_copy_enabled(),
                 "update_check": _is_update_check_enabled(),
+                "vulgar_mode": _is_vulgar_mode_enabled(),
+                "vulgar_model_installed": _is_vulgar_model_installed(),
                 "hotkey_supported": hotkey_controller is not None,
                 "ocr": ocr_status(),
                 "tts_installed_count": len(tts_mgr.list_installed_ids()),
                 "stt_installed_count": len(stt_mgr.list_installed_ids()),
             }
+        )
+
+    @app.route("/api/vulgar/install", methods=["POST"])
+    def install_vulgar_model() -> Response:
+        """Download the optional 18+ Vulgar SK/Ostrava/Praha GGUF and import it into local Ollama."""
+        if _is_network_locked():
+            return jsonify({"error": "Offline Network Lockdown is ON in Settings — downloads are blocked."}), 403
+
+        def generate():
+            import shutil as _shutil
+            import subprocess as _subprocess
+            import httpx as _httpx
+
+            models_dir = DATA_DIR / "models"
+            models_dir.mkdir(parents=True, exist_ok=True)
+            gguf_path = models_dir / VULGAR_GGUF_FILENAME
+            part_path = models_dir / f"{VULGAR_GGUF_FILENAME}.part"
+            try:
+                if not (gguf_path.is_file() and gguf_path.stat().st_size > 100_000_000):
+                    yield f"data: {json.dumps({'status': 'Downloading custom Vulgar SK/CZ 4B GGUF (~1.96 GB)...', 'percent': 1})}\n\n"
+                    existing = part_path.stat().st_size if part_path.is_file() else 0
+                    headers = {"User-Agent": f"PerfectOfflineTranslator/{__version__}"}
+                    if existing > 0:
+                        headers["Range"] = f"bytes={existing}-"
+                    with _httpx.Client(follow_redirects=True, timeout=60.0) as hc:
+                        with hc.stream("GET", VULGAR_GGUF_URL, headers=headers) as resp:
+                            if resp.status_code not in (200, 206):
+                                raise RuntimeError(f"Download failed (HTTP {resp.status_code})")
+                            resuming = resp.status_code == 206 and existing > 0
+                            cl = int(resp.headers.get("content-length") or 0)
+                            total = (existing + cl) if (resuming and cl > 0) else (cl or 2_106_671_104)
+                            done = existing if resuming else 0
+                            mode = "ab" if resuming else "wb"
+                            last_pct = -1
+                            with part_path.open(mode) as fh:
+                                for chunk in resp.iter_bytes(chunk_size=256 * 1024):
+                                    if not chunk:
+                                        continue
+                                    fh.write(chunk)
+                                    done += len(chunk)
+                                    pct = min(92, int((done / max(total, 1)) * 92))
+                                    if pct != last_pct:
+                                        last_pct = pct
+                                        mb = done / (1024 * 1024)
+                                        tot_mb = total / (1024 * 1024)
+                                        yield f"data: {json.dumps({'status': f'Downloading Vulgar 4B GGUF: {mb:.0f} / {tot_mb:.0f} MB', 'percent': pct})}\n\n"
+                    part_path.replace(gguf_path)
+
+                ollama_bin = _shutil.which("ollama")
+                if not ollama_bin:
+                    raise RuntimeError("Local 'ollama' CLI not found on PATH. Install Ollama to import the Vulgar GGUF model.")
+
+                yield f"data: {json.dumps({'status': f'Importing into local Ollama as {VULGAR_OLLAMA_MODEL_NAME}...', 'percent': 95})}\n\n"
+                modelfile_path = models_dir / "Modelfile.vulgar"
+                modelfile_path.write_text(
+                    f'FROM "{gguf_path}"\n'
+                    'TEMPLATE """{{- range $i, $_ := .Messages }}\n'
+                    '{{- $last := eq (len (slice $.Messages $i)) 1 }}\n'
+                    '{{- if or (eq .Role "user") (eq .Role "system") }}<start_of_turn>user\n'
+                    '{{ .Content }}<end_of_turn>\n'
+                    '{{ if $last }}<start_of_turn>model\n'
+                    '{{ end }}\n'
+                    '{{- else if eq .Role "assistant" }}<start_of_turn>model\n'
+                    '{{ .Content }}{{ if not $last }}<end_of_turn>\n'
+                    '{{ end }}\n'
+                    '{{- end }}\n'
+                    '{{- end }}"""\n'
+                    'PARAMETER temperature 0.30\n'
+                    'PARAMETER top_p 0.90\n'
+                    'PARAMETER top_k 64\n'
+                    'PARAMETER repeat_penalty 1.06\n'
+                    'PARAMETER stop "<end_of_turn>"\n'
+                    'PARAMETER stop "<eos>"\n',
+                    encoding="utf-8",
+                )
+                proc = _subprocess.run(
+                    [ollama_bin, "create", VULGAR_OLLAMA_MODEL_NAME, "-f", str(modelfile_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                )
+                if proc.returncode != 0:
+                    raise RuntimeError(f"ollama create failed: {(proc.stderr or proc.stdout).strip()[:300]}")
+                yield f"data: {json.dumps({'status': 'Vulgar SK/CZ model installed (100% offline)!', 'percent': 100, 'done': True})}\n\n"
+            except Exception as exc:
+                yield f"data: {json.dumps({'error': str(exc), 'done': True}, ensure_ascii=False)}\n\n"
+
+        return Response(
+            stream_with_context(generate()),
+            mimetype="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     # ---- Opt-in update check (off by default, blocked by Network Lockdown) ----

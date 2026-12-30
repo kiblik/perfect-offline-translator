@@ -166,9 +166,28 @@ class LanguageCatalogAndSecurityTest {
             stt.pickInstalled(setOf("parakeet-tdt-0.6b-v3", "whisper-turbo"), null, "ja")?.id
         )
         assertTrue(stt.SILERO_VAD_URL.startsWith("https://github.com/k2-fsa/sherpa-onnx/"))
+        assertTrue(stt.TINYLID_URL.startsWith("https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/"))
         for (m in stt.models) {
-            assertTrue(m.downloadUrl.startsWith("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"))
+            assertTrue(
+                m.downloadUrl.startsWith("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/") ||
+                    m.downloadUrl.startsWith("https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/")
+            )
         }
+        assertEquals("tinyasr-pl-cs-sk", stt.recommendedTinyAsrForLanguage("sk")?.id)
+        assertEquals(
+            "tinyasr-pl-cs-sk",
+            stt.pickInstalled(setOf("tinyasr-pl-cs-sk"), null, "sk")?.id
+        )
+        assertEquals(
+            "sk",
+            app.offlinetranslator.engine.TinyAsrBridge.pickModelLanguage(listOf("pl", "cs", "sk"), "sk")
+        )
+        assertEquals(
+            "Dobrý deň, ako sa máš?",
+            app.offlinetranslator.engine.TinyAsrBridge.parseTranscriptJson(
+                """[[{"text":"Dobrý"},{"text":"deň,"},{"text":"ako"},{"text":"sa"},{"text":"máš?"}]]"""
+            )
+        )
 
         // Verify First-Run full-language auto-bootstrap picks user's language + English by default
         val tts = app.offlinetranslator.engine.TtsVoiceCatalog
@@ -473,5 +492,58 @@ class LanguageCatalogAndSecurityTest {
         val rows = neural.extractOrientedBoxes(probMap, 100, 60, 1000, 600)
         assertEquals(2, rows.size)
         assertTrue(rows[0][0].centerYOrig < rows[1][0].centerYOrig)
+    }
+
+    @Test
+    fun v17BluetoothMeshCryptoAndOptInVulgarMode() {
+        val bt = app.offlinetranslator.engine.BluetoothDiscussionMesh
+        val (key1, tag1) = bt.deriveRoomKeyAndTag("4821")
+        val (key2, tag2) = bt.deriveRoomKeyAndTag(" 4821 ")
+        val (keyOther, tagOther) = bt.deriveRoomKeyAndTag("9999")
+        assertEquals(32, key1.size)
+        assertEquals(4, tag1.size)
+        assertTrue(key1.contentEquals(key2))
+        assertTrue(tag1.contentEquals(tag2))
+        assertTrue(!key1.contentEquals(keyOther))
+        assertTrue(!tag1.contentEquals(tagOther))
+
+        val plain = "Prechádzame sa výrobnou halou v Hamburgu!".toByteArray(Charsets.UTF_8)
+        val enc = bt.encryptPayload(key1, plain)
+        val dec = bt.decryptPayload(key1, enc)
+        assertTrue(dec != null && dec.contentEquals(plain))
+        // Wrong room key must fail GCM authentication
+        assertEquals(null, bt.decryptPayload(keyOther, enc))
+        // Tampered ciphertext must fail GCM authentication
+        val tampered = enc.copyOf()
+        tampered[tampered.lastIndex] = (tampered[tampered.lastIndex].toInt() xor 0xFF).toByte()
+        assertEquals(null, bt.decryptPayload(key1, tampered))
+
+        val svc = bt.encodeServiceData(tag1, 0x0085)
+        assertEquals(6, svc.size)
+        val decoded = bt.decodeServiceData(svc)
+        assertTrue(decoded != null && decoded.first.contentEquals(tag1) && decoded.second == 0x0085)
+
+        // Opt-in 18+ Vulgar Mode (OFF by default -> excluded from standard target list unless opted in)
+        assertEquals(55, LanguageCatalog.targetLanguages(includeVulgar = false).size)
+        assertEquals(58, LanguageCatalog.targetLanguages(includeVulgar = true).size)
+        assertTrue(LanguageCatalog.isVulgarCode("vulgar-sk"))
+        assertTrue(LanguageCatalog.isVulgarCode("vulgar-cz-ostrava"))
+        assertTrue(LanguageCatalog.isVulgarCode("vulgar-cz-praha"))
+        assertTrue(!LanguageCatalog.isVulgarCode("sk"))
+        assertEquals("sk", LanguageCatalog.ttsLangCode("vulgar-sk"))
+        assertEquals("cs", LanguageCatalog.ttsLangCode("vulgar-cz-ostrava"))
+        assertEquals("cs", LanguageCatalog.ttsLangCode("vulgar-cz-praha"))
+        assertTrue(LanguageCatalog.vulgarModelSpec.downloadUrl.startsWith("https://github.com/wilderko/perfect-offline-translator/releases/download/"))
+        assertEquals(LanguageCatalog.vulgarModelSpec.id, LanguageCatalog.findModelSpecById("vulgar-sk-cz-4b")?.id)
+
+        val vReq = PromptRequest(
+            text = "Dobrý deň, idem do práce.",
+            sourceLang = LanguageCatalog.find("sk"),
+            targetLang = LanguageCatalog.find("vulgar-sk"),
+            tone = LanguageCatalog.findTone("neutral"),
+        )
+        val dedicatedPrompt = PromptBuilder.buildOnDevicePrompt(vReq, "vulgar_sk_cz")
+        assertTrue(dedicatedPrompt.startsWith("<start_of_turn>user\nPrelož nasledujúci text do štýlu: Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)."))
+        assertTrue(dedicatedPrompt.endsWith("<end_of_turn>\n<start_of_turn>model\n"))
     }
 }

@@ -7,8 +7,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Used ONLY when user explicitly taps Dictate or Live Translation (100% on-device Sherpa-ONNX ASR) -->
+    <!-- Used ONLY when user explicitly taps Dictate or Live Translation (100% on-device ASR) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Used ONLY when user explicitly opens 100% Offline Bluetooth Group Discussion (zero location on Android 12+) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <!-- Required on Android 11+ for built-in offline TextToSpeech fallback and camera intent discovery -->
     <queries>

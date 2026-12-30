@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Security
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.offlinetranslator.TranslatorUiState
+import app.offlinetranslator.engine.LanguageCatalog
 
 /**
  * Interactive visual swatch preview card for Carbon / Snow / Neon Cypherpunk themes.
@@ -245,6 +247,8 @@ fun SettingsDialog(
     s: UiStrings,
     onSelectTheme: (AppThemeMode) -> Unit,
     onToggleNetworkLockdown: (Boolean) -> Unit,
+    onToggleVulgarMode: (Boolean) -> Unit,
+    onDownloadVulgarModel: () -> Unit,
     onSelectUiLang: (String) -> Unit,
     onOpenDonate: () -> Unit,
     onDismiss: () -> Unit,
@@ -406,6 +410,70 @@ fun SettingsDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                HorizontalDivider(color = extras.cardBorder)
+
+                // 2.5) Optional 18+ Vulgar Mode (SK / Ostrava / Praha) — OFF by default
+                val vulgarSpec = LanguageCatalog.vulgarModelSpec
+                val hasVulgarModel = state.installedModels.any { it.profile == "vulgar_sk_cz" }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (state.vulgarModeEnabled) MaterialTheme.colorScheme.secondaryContainer else extras.subtleSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.vulgarModeEnabled) MaterialTheme.colorScheme.primary else extras.cardBorder,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = if (state.vulgarModeEnabled) s.vulgarModeActiveBadge else s.vulgarModeTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (state.vulgarModeEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = s.vulgarModeSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state.vulgarModeEnabled,
+                                onCheckedChange = onToggleVulgarMode,
+                            )
+                        }
+                        if (state.vulgarModeEnabled) {
+                            if (hasVulgarModel) {
+                                Text(
+                                    text = "✓ ${vulgarSpec.title} (${s.downloadedBtn})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = extras.statusGreen,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            } else {
+                                Button(
+                                    onClick = {
+                                        onDownloadVulgarModel()
+                                        onDismiss()
+                                    },
+                                    enabled = state.downloadingModelId == null && !state.networkLockdown,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("${s.vulgarDownloadBtn} (${vulgarSpec.sizeLabel})")
+                                }
+                            }
+                        }
+                    }
+                }
 
                 HorizontalDivider(color = extras.cardBorder)
 

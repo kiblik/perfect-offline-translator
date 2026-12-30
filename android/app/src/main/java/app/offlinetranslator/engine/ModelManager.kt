@@ -73,6 +73,7 @@ class ModelManager(private val context: Context) {
                 low.contains("-gpu") || low.contains("_gpu") -> "litert_gpu"
                 else -> "litert_auto"
             }
+            low.contains("vulgar") -> "vulgar_sk_cz"
             low.contains("translategemma") -> "translategemma"
             low.contains("hy-mt") || low.contains("hymt") || low.contains("hunyuan-mt") -> "hymt3"
             low.contains("qwen3") || low.contains("qwen4") -> "qwen_nothink"

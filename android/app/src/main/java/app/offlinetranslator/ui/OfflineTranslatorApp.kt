@@ -39,6 +39,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Clear
@@ -135,6 +137,7 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
     var langMenuOpen by remember { mutableStateOf(false) }
     var showDonateDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showBtGroupDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.isScanningPhoto) {
         if (state.isScanningPhoto) {
@@ -157,9 +160,20 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
             s = s,
             onSelectTheme = { vm.setThemeMode(it) },
             onToggleNetworkLockdown = vm::setNetworkLockdown,
+            onToggleVulgarMode = vm::setVulgarModeEnabled,
+            onDownloadVulgarModel = { vm.downloadRecommendedModel(LanguageCatalog.vulgarModelSpec, isAuto = false) },
             onSelectUiLang = vm::setUiLang,
             onOpenDonate = { showDonateDialog = true },
             onDismiss = { showSettingsDialog = false },
+        )
+    }
+
+    if (showBtGroupDialog) {
+        BluetoothDiscussionDialog(
+            state = state,
+            s = s,
+            vm = vm,
+            onDismiss = { showBtGroupDialog = false },
         )
     }
 
@@ -290,7 +304,7 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
                 .padding(padding)
         ) {
             when (activeTab) {
-                0 -> TranslateTab(state, s, vm, onOpenModels = { activeTab = 4 })
+                0 -> TranslateTab(state, s, vm, onOpenModels = { activeTab = 4 }, onOpenBtGroup = { showBtGroupDialog = true })
                 1 -> DocumentsTab(state, s, vm, onOpenModels = { activeTab = 4 })
                 2 -> GlossaryTab(state, s, vm)
                 3 -> HistoryTab(state, s, vm, onOpenTranslate = { activeTab = 0 })
@@ -327,13 +341,23 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
     }
 
     state.pendingSttPrompt?.let { sttPrompt ->
+        val quickChoices = remember(sttPrompt.recommended.id) {
+            buildList {
+                add(sttPrompt.recommended)
+                SttModelCatalog.recommendedTinyAsrForLanguage(state.sourceLang)?.let { if (it.id != sttPrompt.recommended.id) add(it) }
+                SttModelCatalog.findById("tinyasr-pl-cs-sk")?.let { if (none { x -> x.id == it.id }) add(it) }
+                SttModelCatalog.findById("tinyasr-en")?.let { if (none { x -> x.id == it.id }) add(it) }
+                SttModelCatalog.findById("parakeet-tdt-0.6b-v3")?.let { if (none { x -> x.id == it.id }) add(it) }
+                SttModelCatalog.findById("whisper-turbo")?.let { if (none { x -> x.id == it.id }) add(it) }
+            }.take(4)
+        }
         AlertDialog(
             onDismissRequest = vm::dismissSttPrompt,
             title = { Text(s.sttPromptTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(s.sttPromptBody, style = MaterialTheme.typography.bodySmall)
-                    SttModelCatalog.models.forEach { pack ->
+                    quickChoices.forEach { pack ->
                         val isRec = pack.id == sttPrompt.recommended.id
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -372,6 +396,36 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
             },
         )
     }
+
+    state.pendingVulgarPrompt?.let { vp ->
+        AlertDialog(
+            onDismissRequest = vm::dismissVulgarPrompt,
+            title = { Text("🔥 ${s.vulgarDownloadPromptTitle}", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    s.vulgarDownloadPromptBody.format(vp.spec.sizeLabel),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(onClick = vm::confirmDownloadVulgarModel) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${s.vulgarDownloadBtn} (${vp.spec.sizeLabel})")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = vm::continueVulgarWithFallbackModel) {
+                        Text(s.vulgarUseFallbackBtn)
+                    }
+                    TextButton(onClick = vm::dismissVulgarPrompt) {
+                        Text(s.cancelBtn)
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -380,6 +434,7 @@ private fun TranslateTab(
     s: UiStrings,
     vm: TranslatorViewModel,
     onOpenModels: () -> Unit,
+    onOpenBtGroup: () -> Unit,
 ) {
     val context = LocalContext.current
     var showContext by remember { mutableStateOf(false) }
@@ -635,6 +690,7 @@ private fun TranslateTab(
                 LanguageDropdown(
                     selectedCode = state.targetLang,
                     includeAuto = false,
+                    includeVulgar = state.vulgarModeEnabled,
                     detectedCode = null,
                     s = s,
                     onSelected = vm::setTargetLang,
@@ -652,42 +708,62 @@ private fun TranslateTab(
                 Button(
                     onClick = vm::stopLiveTranslation,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(s.stopLiveBtn, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.stopLiveBtn, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 FilledTonalButton(
                     onClick = { requestMicThen("live") },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("${s.liveBtn} (100% Offline)", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.liveBtn, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (state.btMeshState.active) {
+                Button(
+                    onClick = onOpenBtGroup,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Default.BluetoothConnected, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("${s.btGroupBtn} (${state.btMeshState.peers.size})", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onOpenBtGroup,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.btGroupBtn, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
             if (state.isDictating) {
                 Button(
                     onClick = vm::stopDictate,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(s.stopBtn)
+                    Text(s.stopBtn, maxLines = 1)
                 }
             } else {
                 OutlinedButton(
                     onClick = { requestMicThen("dictate") },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(s.dictateBtn)
+                    Text(s.dictateBtn, maxLines = 1)
                 }
             }
         }
@@ -1236,6 +1312,7 @@ private fun LanguageDropdown(
     s: UiStrings,
     onSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+    includeVulgar: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val label = if (selectedCode == "auto") {
@@ -1259,10 +1336,15 @@ private fun LanguageDropdown(
                     },
                 )
             }
-            LanguageCatalog.languages.forEach { lang ->
+            LanguageCatalog.targetLanguages(includeVulgar).forEach { lang ->
                 val disp = LanguageCatalog.displayName(lang, s.code)
                 DropdownMenuItem(
-                    text = { Text("$disp (${lang.code})") },
+                    text = {
+                        Text(
+                            "$disp (${lang.code})",
+                            fontWeight = if (LanguageCatalog.isVulgarCode(lang.code)) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
                     onClick = {
                         expanded = false
                         onSelected(lang.code)
@@ -1333,6 +1415,7 @@ private fun DocumentsTab(
                 LanguageDropdown(
                     selectedCode = state.targetLang,
                     includeAuto = false,
+                    includeVulgar = state.vulgarModeEnabled,
                     detectedCode = null,
                     s = s,
                     onSelected = vm::setTargetLang,
@@ -2352,10 +2435,17 @@ private fun ModelsTab(
         Text(s.recommendedModelsTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         val installedNames = state.installedModels.map { it.name }.toSet()
         val autoId = state.deviceReport?.recommendedModel?.id
-        val visibleSpecs = LanguageCatalog.recommendedModelsForDevice(
-            state.deviceReport?.socName.orEmpty(),
-            android.os.Build.MODEL.orEmpty(),
-        )
+        val visibleSpecs = buildList {
+            if (state.vulgarModeEnabled) {
+                add(LanguageCatalog.vulgarModelSpec)
+            }
+            addAll(
+                LanguageCatalog.recommendedModelsForDevice(
+                    state.deviceReport?.socName.orEmpty(),
+                    android.os.Build.MODEL.orEmpty(),
+                )
+            )
+        }
         visibleSpecs.forEach { spec ->
             val alreadyInstalled = spec.filename in installedNames
             val isRecommendedForThisPhone = spec.id == autoId
@@ -2417,7 +2507,8 @@ private fun ModelsTab(
             }
         }
 
-        // ---- Offline Speech Recognition (ASR • Sherpa-ONNX Parakeet-TDT & Whisper) ----
+        // ---- Offline Speech Recognition (ASR • Telegram TinyASR 30 MB + Parakeet-TDT + Whisper) ----
+        var sttQuery by remember { mutableStateOf("") }
         Text(s.sttModelsTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text(
             s.sttModelsSubtitle,
@@ -2438,8 +2529,37 @@ private fun ModelsTab(
             }
         }
 
+        OutlinedTextField(
+            value = sttQuery,
+            onValueChange = { sttQuery = it },
+            placeholder = { Text(s.sttSearchPlaceholder) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+
         val activeSttPack = SttModelCatalog.pickInstalled(state.installedSttIds, state.preferredSttModelId, state.sourceLang)
-        SttModelCatalog.models.forEach { pack ->
+        val activeSttLangs = buildSet {
+            if (state.sourceLang != "auto") add(state.sourceLang.substringBefore('-').lowercase())
+            add(LanguageCatalog.ttsLangCode(state.targetLang).substringBefore('-').lowercase())
+            add(s.code.substringBefore('-').lowercase())
+        }
+        val filteredStt = remember(sttQuery, state.installedSttIds, state.sourceLang, state.targetLang, s.code) {
+            val q = sttQuery.trim().lowercase()
+            SttModelCatalog.models.filter { p ->
+                q.isEmpty() ||
+                    p.title.lowercase().contains(q) ||
+                    p.engineBadge.lowercase().contains(q) ||
+                    p.descriptionEn.lowercase().contains(q) ||
+                    p.descriptionSk.lowercase().contains(q) ||
+                    p.coveredLanguages.orEmpty().any { it.lowercase().contains(q) }
+            }.sortedWith(
+                compareByDescending<app.offlinetranslator.engine.SttModelPack> { it.id in state.installedSttIds }
+                    .thenByDescending { it.type == app.offlinetranslator.engine.SttModelType.TINY_ASR && it.coveredLanguages.orEmpty().any { l -> l in activeSttLangs } }
+                    .thenByDescending { it.featured }
+            )
+        }
+        val shownStt = if (sttQuery.isBlank()) filteredStt.take(6) else filteredStt
+        shownStt.forEach { pack ->
             val isInstalled = pack.id in state.installedSttIds
             val isActive = isInstalled && activeSttPack?.id == pack.id
             Card(
@@ -2670,7 +2790,7 @@ private fun ModelsTab(
                     pm.getPackageInfo(context.packageName, 0)
                 }
                 info.versionName?.takeIf { it.isNotBlank() }
-            }.getOrNull() ?: "1.6.1"
+            }.getOrNull() ?: "1.7.0"
         }
         Card(
             shape = RoundedCornerShape(12.dp),

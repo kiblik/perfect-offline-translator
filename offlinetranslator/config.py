@@ -184,6 +184,43 @@ LANGUAGES: tuple[Language, ...] = (
 LANGUAGES_BY_CODE: dict[str, Language] = {lang.code: lang for lang in LANGUAGES}
 LANGUAGES_BY_CODE_LOWER: dict[str, Language] = {lang.code.lower(): lang for lang in LANGUAGES}
 
+# Optional 18+ Vulgar / Simplified Profanity target dialects (OFF by default — opt-in in Settings)
+VULGAR_LANGUAGES: tuple[Language, ...] = (
+    Language("vulgar-sk", "sk-SK", "Slovak (Vulgar 🔥)", "Slovenčina (Vulgárna 🔥)", "Slovenčina (Vulgárna 🔥)"),
+    Language("vulgar-cz-ostrava", "cs-CZ", "Czech — Ostrava (Vulgar 🔥)", "Čeština — Ostrava (Vulgární 🔥)", "Ostravština (Vulgární 🔥)"),
+    Language("vulgar-cz-praha", "cs-CZ", "Czech — Praha (Vulgar 🔥)", "Čeština — Praha (Vulgární 🔥)", "Pražština (Vulgární 🔥)"),
+)
+VULGAR_BY_CODE_LOWER: dict[str, Language] = {lang.code.lower(): lang for lang in VULGAR_LANGUAGES}
+
+VULGAR_OLLAMA_MODEL_NAME = "perfect-vulgar-sk-cz"
+VULGAR_GGUF_FILENAME = "perfect-vulgar-sk-cz-4b-q3_k_m.gguf"
+VULGAR_GGUF_URL = (
+    "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.0/"
+    "perfect-vulgar-sk-cz-4b-q3_k_m.gguf"
+)
+
+
+def is_vulgar_code(code: str) -> bool:
+    return (code or "").strip().lower().startswith("vulgar-")
+
+
+def vulgar_style_label(code: str) -> str:
+    low = (code or "").strip().lower()
+    if low == "vulgar-cz-ostrava":
+        return "Ostravská vulgární čeština (vulgar-cz-ostrava)"
+    if low == "vulgar-cz-praha":
+        return "Pražská vulgární čeština (vulgar-cz-praha)"
+    return "Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)"
+
+
+def tts_lang_code(code: str) -> str:
+    low = (code or "").strip().lower()
+    if low == "vulgar-sk":
+        return "sk"
+    if low in {"vulgar-cz-ostrava", "vulgar-cz-praha"}:
+        return "cs"
+    return (code or "").strip()
+
 
 @dataclass(frozen=True)
 class ToneProfile:
@@ -333,11 +370,13 @@ RECOMMENDED_OFFLINE_MODELS: tuple[RecommendedModel, ...] = (
 
 
 def get_language(code: str) -> Language:
-    """Resolve a language code (exact, case-insensitive locale, or normalized prefix)."""
+    """Resolve a language code (exact, case-insensitive locale, optional vulgar dialect, or normalized prefix)."""
     norm = (code or "").strip()
     if norm in LANGUAGES_BY_CODE:
         return LANGUAGES_BY_CODE[norm]
     lower = norm.lower()
+    if lower in VULGAR_BY_CODE_LOWER:
+        return VULGAR_BY_CODE_LOWER[lower]
     if lower in LANGUAGES_BY_CODE_LOWER:
         return LANGUAGES_BY_CODE_LOWER[lower]
     prefix = lower.split("-")[0].split("_")[0]

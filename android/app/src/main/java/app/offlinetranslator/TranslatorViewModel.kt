@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,9 @@ import app.offlinetranslator.data.HistoryItem
 import app.offlinetranslator.data.LocalDatabase
 import app.offlinetranslator.engine.AndroidDocResult
 import app.offlinetranslator.engine.AppRuntime
+import app.offlinetranslator.engine.BluetoothDiscussionMesh
+import app.offlinetranslator.engine.BtMeshMessage
+import app.offlinetranslator.engine.BtMeshUiState
 import app.offlinetranslator.engine.DeviceBenchmarkReport
 import app.offlinetranslator.engine.DeviceProfiler
 import app.offlinetranslator.engine.DeviceTier
@@ -73,6 +77,20 @@ data class LiveTurnItem(
     val translatedText: String,
     val asrMs: Long,
     val translateMs: Long,
+)
+data class BtDiscussionEntry(
+    val id: String,
+    val senderName: String,
+    val isSelf: Boolean,
+    val sourceLang: String,
+    val targetLang: String,
+    val originalText: String,
+    val translatedText: String,
+    val timestampMs: Long,
+    val isTranslating: Boolean = false,
+)
+data class PendingVulgarModelPrompt(
+    val spec: RecommendedGguf,
 )
 
 data class TranslatorUiState(
@@ -167,6 +185,18 @@ data class TranslatorUiState(
     val showThemeOnboarding: Boolean = false,
     val networkLockdown: Boolean = false,
     val installedOcrLangs: Set<String> = emptySet(),
+    // Optional 18+ Vulgar Mode (SK / Ostrava / Praha) — OFF by default
+    val vulgarModeEnabled: Boolean = false,
+    val pendingVulgarPrompt: PendingVulgarModelPrompt? = null,
+    // 100% Offline Bluetooth Multi-Device Discussion Mode
+    val btMeshState: BtMeshUiState = BtMeshUiState(),
+    val btMessages: List<BtDiscussionEntry> = emptyList(),
+    val btAutoSpeak: Boolean = true,
+    val btPttRecording: Boolean = false,
+    val btPttTranscribing: Boolean = false,
+    val btPttMicLevel: Float = 0f,
+    val btUserDisplayName: String = "",
+    val btSavedRoomCode: String = "",
     // Data tabs
     val glossary: List<GlossaryItem> = emptyList(),
     val history: List<HistoryItem> = emptyList(),
@@ -186,6 +216,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     private val ttsEngine = AppRuntime.ttsEngine
     private val sttEngine = AppRuntime.sttEngine
     private val ocrEngine = AppRuntime.ocrEngine
+    private val btMesh = AppRuntime.btMesh
 
     private val _ui = MutableStateFlow(
         run {
@@ -211,6 +242,10 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 showThemeOnboarding = savedTheme == null,
                 networkLockdown = NetworkGuard.isLockedDown(),
                 installedOcrLangs = ocrEngine.listInstalledTessCodes(),
+                vulgarModeEnabled = prefs.getBoolean("vulgar_mode_enabled", false),
+                btAutoSpeak = prefs.getBoolean("bt_auto_speak", true),
+                btUserDisplayName = prefs.getString("bt_display_name", android.os.Build.MODEL ?: "Phone") ?: (android.os.Build.MODEL ?: "Phone"),
+                btSavedRoomCode = prefs.getString("bt_room_code", BluetoothDiscussionMesh.generateRoomCode()) ?: BluetoothDiscussionMesh.generateRoomCode(),
             )
         }
     )
@@ -229,6 +264,8 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     private var sttDownloadJob: Job? = null
     private var firstRunVoiceJob: Job? = null
     private var ocrPrefetchJob: Job? = null
+    private var btPttJob: Job? = null
+    private val btIncomingQueue = Channel<BtMeshMessage>(Channel.UNLIMITED)
     private var liveTurnSeq = 0L
 
     init {
@@ -265,6 +302,16 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             OfflineDictionary.getInstance(getApplication())
         }
+        viewModelScope.launch {
+            btMesh.state.collect { meshState ->
+                _ui.update { it.copy(btMeshState = meshState) }
+            }
+        }
+        viewModelScope.launch {
+            for (incoming in btIncomingQueue) {
+                processIncomingBtMessage(incoming)
+            }
+        }
     }
 
     fun setThemeMode(mode: AppThemeMode, markOnboarded: Boolean = false) {
@@ -281,6 +328,39 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         val mode = _ui.value.themeMode
         prefs.edit().putString("theme_mode", mode.id).apply()
         _ui.update { it.copy(showThemeOnboarding = false) }
+    }
+
+    fun setVulgarModeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("vulgar_mode_enabled", enabled).apply()
+        val curTgt = _ui.value.targetLang
+        val resetTgt = if (!enabled && LanguageCatalog.isVulgarCode(curTgt)) {
+            prefs.edit().putString("target_lang", "en").apply()
+            "en"
+        } else {
+            curTgt
+        }
+        _ui.update {
+            it.copy(
+                vulgarModeEnabled = enabled,
+                targetLang = resetTgt,
+                pendingVulgarPrompt = if (!enabled) null else it.pendingVulgarPrompt,
+            )
+        }
+    }
+
+    fun dismissVulgarPrompt() {
+        _ui.update { it.copy(pendingVulgarPrompt = null) }
+    }
+
+    fun confirmDownloadVulgarModel() {
+        val spec = _ui.value.pendingVulgarPrompt?.spec ?: LanguageCatalog.vulgarModelSpec
+        _ui.update { it.copy(pendingVulgarPrompt = null) }
+        downloadRecommendedModel(spec, isAuto = false)
+    }
+
+    fun continueVulgarWithFallbackModel() {
+        _ui.update { it.copy(pendingVulgarPrompt = null) }
+        translate(skipVulgarModelPrompt = true)
     }
 
     fun setNetworkLockdown(enabled: Boolean) {
@@ -486,11 +566,13 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun pickPreferredModel(installed: List<LocalGgufFile>): LocalGgufFile? {
         if (installed.isEmpty()) return null
-        if (installed.size == 1) return installed.first()
+        val regularInstalled = installed.filter { it.profile != "vulgar_sk_cz" }
+        val pool = regularInstalled.ifEmpty { installed }
+        if (pool.size == 1) return pool.first()
 
         val explicitPath = prefs.getString("user_explicit_model_path", null)
         if (explicitPath != null) {
-            installed.firstOrNull { it.path == explicitPath }?.let { return it }
+            pool.firstOrNull { it.path == explicitPath }?.let { return it }
         }
 
         val totalRam = modelManager.getDeviceTotalRamBytes()
@@ -521,7 +603,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        val sorted = installed.sortedWith(
+        val sorted = pool.sortedWith(
             compareByDescending<LocalGgufFile> { qualityRank(it) }
                 .thenByDescending { it.sizeBytes }
         )
@@ -854,11 +936,15 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     fun setTargetLang(code: String) {
         prefs.edit().putString("target_lang", code).apply()
         _ui.update { it.copy(targetLang = code) }
-        ensureOcrPacksInBackground(code)
+        if (btMesh.state.value.active) {
+            btMesh.updateLocalLanguage(code)
+        }
+        ensureOcrPacksInBackground(LanguageCatalog.ttsLangCode(code))
     }
 
     fun swapLanguages() {
         val cur = _ui.value
+        if (LanguageCatalog.isVulgarCode(cur.targetLang)) return
         val effSrc = if (cur.sourceLang == "auto") (cur.detectedLang ?: "sk") else cur.sourceLang
         val newSrc = cur.targetLang
         val newTgt = effSrc
@@ -929,10 +1015,21 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(translatedText = text) }
     }
 
-    fun translate() {
+    fun translate(skipVulgarModelPrompt: Boolean = false) {
         val cur = _ui.value
         val raw = cur.sourceText.trim()
         if (raw.isEmpty()) return
+
+        val isVulgarTarget = LanguageCatalog.isVulgarCode(cur.targetLang)
+        if (isVulgarTarget && cur.engineMode == EngineMode.ON_DEVICE_GGUF && !skipVulgarModelPrompt) {
+            val hasVulgarModel = cur.installedModels.any { it.profile == "vulgar_sk_cz" }
+            if (!hasVulgarModel && cur.downloadingModelId == null) {
+                _ui.update {
+                    it.copy(pendingVulgarPrompt = PendingVulgarModelPrompt(LanguageCatalog.vulgarModelSpec))
+                }
+                return
+            }
+        }
 
         translateJob?.cancel()
 
@@ -1007,6 +1104,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             // for neutral isolated words & idioms (prevents 4B single-word latency & lexical drift).
             var effectiveSrcLang = srcLang
             if (
+                !isVulgarTarget &&
                 cur.engineMode == EngineMode.ON_DEVICE_GGUF &&
                 tone.id == "neutral" &&
                 cur.contextNote.isBlank() &&
@@ -1051,18 +1149,32 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            if (cur.engineMode == EngineMode.ON_DEVICE_GGUF && (_ui.value.activeModelPath == null || engine.currentLoadedPath == null)) {
-                val loaded = ensureModelLoaded(targetFile = null, isExplicitSwitch = false)
-                if (!loaded) {
-                    val s = AppStringsCatalog.resolve(_ui.value.uiLang)
-                    _ui.update {
-                        it.copy(
-                            isTranslating = false,
-                            errorMessage = it.errorMessage ?: s.docNeedModel,
-                            statusLine = s.noInstalledModels,
-                        )
+            if (cur.engineMode == EngineMode.ON_DEVICE_GGUF) {
+                val installedNow = _ui.value.installedModels
+                val vulgarFile = installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
+                val activeFile = installedNow.firstOrNull { it.path == _ui.value.activeModelPath }
+                val desiredFile = when {
+                    isVulgarTarget && vulgarFile != null -> vulgarFile
+                    !isVulgarTarget && activeFile?.profile == "vulgar_sk_cz" -> pickPreferredModel(installedNow)
+                    _ui.value.activeModelPath == null || engine.currentLoadedPath == null -> null
+                    else -> activeFile
+                }
+                val needsLoad = engine.currentLoadedPath == null ||
+                    _ui.value.activeModelPath == null ||
+                    (desiredFile != null && engine.currentLoadedPath != desiredFile.path)
+                if (needsLoad) {
+                    val loaded = ensureModelLoaded(targetFile = desiredFile, isExplicitSwitch = false)
+                    if (!loaded) {
+                        val s = AppStringsCatalog.resolve(_ui.value.uiLang)
+                        _ui.update {
+                            it.copy(
+                                isTranslating = false,
+                                errorMessage = it.errorMessage ?: s.docNeedModel,
+                                statusLine = s.noInstalledModels,
+                            )
+                        }
+                        return@launch
                     }
-                    return@launch
                 }
             }
 
@@ -1848,7 +1960,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         val effLang = if (langCode == "auto") {
             _ui.value.detectedLang ?: LanguageDetector.detect(cleaned).code
         } else {
-            langCode
+            LanguageCatalog.ttsLangCode(langCode)
         }
 
         _ui.update {
@@ -2488,6 +2600,234 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- 100% Offline Bluetooth Multi-Device Discussion Mode (2–8+ Android phones, BLE L2CAP Mesh) ----
+
+    fun startBtDiscussionRoom(roomCode: String, displayName: String) {
+        val cleanCode = roomCode.trim().uppercase().ifBlank { BluetoothDiscussionMesh.generateRoomCode() }
+        val cleanName = displayName.trim().ifBlank { android.os.Build.MODEL ?: "Phone" }
+        prefs.edit()
+            .putString("bt_room_code", cleanCode)
+            .putString("bt_display_name", cleanName)
+            .apply()
+        _ui.update {
+            it.copy(
+                btSavedRoomCode = cleanCode,
+                btUserDisplayName = cleanName,
+                errorMessage = null,
+            )
+        }
+        ensureModelReadyInBackground()
+        val myLang = _ui.value.targetLang
+        btMesh.startRoom(
+            roomCode = cleanCode,
+            displayName = cleanName,
+            languageCode = myLang,
+            onMessage = { incoming ->
+                btIncomingQueue.trySend(incoming)
+            },
+        )
+    }
+
+    fun stopBtDiscussionRoom() {
+        stopBtPushToTalk()
+        btMesh.stopRoom()
+    }
+
+    fun generateNewBtRoomCode(): String {
+        val code = BluetoothDiscussionMesh.generateRoomCode()
+        prefs.edit().putString("bt_room_code", code).apply()
+        _ui.update { it.copy(btSavedRoomCode = code) }
+        return code
+    }
+
+    fun toggleBtAutoSpeak() {
+        val next = !_ui.value.btAutoSpeak
+        prefs.edit().putBoolean("bt_auto_speak", next).apply()
+        _ui.update { it.copy(btAutoSpeak = next) }
+    }
+
+    fun clearBtMessages() {
+        _ui.update { it.copy(btMessages = emptyList()) }
+    }
+
+    fun startBtPushToTalk() {
+        val cur = _ui.value
+        if (!cur.btMeshState.active || cur.btPttRecording || cur.btPttTranscribing) return
+        val spokenHint = if (cur.sourceLang != "auto") cur.sourceLang else LanguageCatalog.ttsLangCode(cur.targetLang)
+        val pack = SttModelCatalog.pickInstalled(cur.installedSttIds, cur.preferredSttModelId, spokenHint)
+        if (pack == null) {
+            val rec = SttModelCatalog.recommendedForLanguage(spokenHint)
+            _ui.update { it.copy(pendingSttPrompt = PendingSttDownloadPrompt(rec, forLiveMode = false)) }
+            return
+        }
+        stopSpeaking()
+        if (cur.isDictating || cur.isLiveTranslating) stopVoiceCapture()
+
+        _ui.update { it.copy(btPttRecording = true, btPttTranscribing = false, btPttMicLevel = 0f, errorMessage = null) }
+        btPttJob?.cancel()
+        btPttJob = viewModelScope.launch {
+            try {
+                val res = sttEngine.recordPushToTalkAndTranscribe(
+                    pack = pack,
+                    langHint = spokenHint,
+                    onLevel = { lvl ->
+                        _ui.update { it.copy(btPttMicLevel = lvl) }
+                    },
+                    onTranscribing = {
+                        _ui.update { it.copy(btPttRecording = false, btPttTranscribing = true, btPttMicLevel = 0f) }
+                    },
+                )
+                _ui.update { it.copy(btPttRecording = false, btPttTranscribing = false, btPttMicLevel = 0f) }
+                val spoken = res.text.trim()
+                if (spoken.isNotEmpty() && _ui.value.btMeshState.active) {
+                    val srcCode = res.detectedLang.ifBlank { LanguageDetector.detect(spoken).code }
+                    val sent = btMesh.broadcastUtterance(srcCode, spoken)
+                    if (sent != null) {
+                        val entry = BtDiscussionEntry(
+                            id = sent.msgId,
+                            senderName = sent.senderName,
+                            isSelf = true,
+                            sourceLang = srcCode,
+                            targetLang = _ui.value.targetLang,
+                            originalText = spoken,
+                            translatedText = spoken,
+                            timestampMs = sent.timestampMs,
+                        )
+                        _ui.update { it.copy(btMessages = (it.btMessages + entry).takeLast(60)) }
+                    }
+                }
+            } catch (t: Throwable) {
+                val cancelled = t is kotlinx.coroutines.CancellationException
+                _ui.update {
+                    it.copy(
+                        btPttRecording = false,
+                        btPttTranscribing = false,
+                        btPttMicLevel = 0f,
+                        errorMessage = if (cancelled) it.errorMessage else (t.message ?: "Bluetooth PTT failed."),
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopBtPushToTalk() {
+        if (_ui.value.btPttRecording) {
+            sttEngine.stopRecording()
+        }
+    }
+
+    fun sendBtTextMessage(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || !_ui.value.btMeshState.active) return
+        val cur = _ui.value
+        val srcCode = if (cur.sourceLang != "auto") cur.sourceLang else LanguageDetector.detect(text).code
+        val sent = btMesh.broadcastUtterance(srcCode, text) ?: return
+        val entry = BtDiscussionEntry(
+            id = sent.msgId,
+            senderName = sent.senderName,
+            isSelf = true,
+            sourceLang = srcCode,
+            targetLang = cur.targetLang,
+            originalText = text,
+            translatedText = text,
+            timestampMs = sent.timestampMs,
+        )
+        _ui.update { it.copy(btMessages = (it.btMessages + entry).takeLast(60)) }
+    }
+
+    private suspend fun processIncomingBtMessage(msg: BtMeshMessage) {
+        val cur = _ui.value
+        val myTarget = cur.targetLang
+        val isVulgarTarget = LanguageCatalog.isVulgarCode(myTarget)
+        val sameLang = !isVulgarTarget &&
+            msg.sourceLang.substringBefore('-').equals(myTarget.substringBefore('-'), ignoreCase = true)
+
+        val placeholder = BtDiscussionEntry(
+            id = msg.msgId,
+            senderName = msg.senderName,
+            isSelf = false,
+            sourceLang = msg.sourceLang,
+            targetLang = myTarget,
+            originalText = msg.text,
+            translatedText = if (sameLang) msg.text else "",
+            timestampMs = msg.timestampMs,
+            isTranslating = !sameLang,
+        )
+        _ui.update { it.copy(btMessages = (it.btMessages + placeholder).takeLast(60)) }
+
+        var finalTranslation = msg.text
+        if (!sameLang) {
+            try {
+                if (cur.engineMode == EngineMode.ON_DEVICE_GGUF) {
+                    val installedNow = _ui.value.installedModels
+                    val vulgarFile = installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
+                    val desired = if (isVulgarTarget && vulgarFile != null) vulgarFile else null
+                    if (engine.currentLoadedPath == null || (desired != null && engine.currentLoadedPath != desired.path)) {
+                        ensureModelLoaded(targetFile = desired, isExplicitSwitch = false)
+                    }
+                }
+                val srcLang = LanguageCatalog.find(msg.sourceLang)
+                val tgtLang = LanguageCatalog.find(myTarget)
+                val tone = LanguageCatalog.findTone(cur.toneId)
+                val glossary = PromptBuilder.relevantGlossary(msg.text, db.activeGlossaryMap(srcLang.code, tgtLang.code))
+                val req = PromptRequest(
+                    text = msg.text,
+                    sourceLang = srcLang,
+                    targetLang = tgtLang,
+                    tone = tone,
+                    contextNote = cur.contextNote,
+                    glossary = glossary,
+                    hasPlaceholders = false,
+                    strictUntrustedInput = true,
+                )
+                val ev = when (cur.engineMode) {
+                    EngineMode.ON_DEVICE_GGUF -> engine.streamOnDevice(req).last()
+                    EngineMode.PRIVATE_LAN_PC -> engine.streamPrivateLanPc(
+                        serverBaseUrl = cur.lanServerUrl,
+                        sourceText = msg.text,
+                        sourceLang = srcLang.code,
+                        targetLang = tgtLang.code,
+                        toneId = tone.id,
+                        contextNote = cur.contextNote,
+                        glossary = glossary,
+                        preserveCode = false,
+                        modelName = cur.lanModelName.ifBlank { null },
+                    ).last()
+                }
+                if (ev is StreamEvent.Done && ev.fullText.isNotBlank()) {
+                    finalTranslation = ev.fullText.trim()
+                }
+            } catch (_: Throwable) {
+                finalTranslation = msg.text
+            }
+            _ui.update { st ->
+                st.copy(
+                    btMessages = st.btMessages.map { item ->
+                        if (item.id == msg.msgId) {
+                            item.copy(translatedText = finalTranslation, isTranslating = false)
+                        } else item
+                    }
+                )
+            }
+        }
+
+        if (_ui.value.btAutoSpeak && _ui.value.btMeshState.active && finalTranslation.isNotBlank()) {
+            try {
+                val ttsCode = LanguageCatalog.ttsLangCode(myTarget)
+                _ui.update { it.copy(isSpeaking = true, speakingTag = "bt_${msg.msgId}") }
+                ttsEngine.speak(
+                    text = finalTranslation,
+                    langCode = ttsCode,
+                    speed = 1.0f,
+                    preferredVoiceByLang = _ui.value.preferredTtsVoices,
+                )
+            } catch (_: Throwable) {
+            } finally {
+                _ui.update { it.copy(isSpeaking = false, speakingTag = null) }
+            }
+        }
+    }
+
     // ---- Glossary & History ----
 
     fun refreshGlossary() {
@@ -2580,6 +2920,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         super.onCleared()
+        btMesh.stopRoom()
         sttEngine.stopRecording()
         ttsEngine.stop()
         // Shared AppRuntime inferenceEngine stays warm so QuickTranslateActivity reuses it with zero delay.

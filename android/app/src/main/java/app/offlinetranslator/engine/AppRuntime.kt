@@ -34,6 +34,8 @@ object AppRuntime {
         private set
     lateinit var docTranslator: DocumentTranslator
         private set
+    lateinit var btMesh: BluetoothDiscussionMesh
+        private set
 
     val modelLoadMutex = Mutex()
 
@@ -89,6 +91,7 @@ object AppRuntime {
             sttEngine = OfflineSttEngine(appCtx)
             ocrEngine = OfflineOcrEngine(appCtx)
             docTranslator = DocumentTranslator(appCtx, ocrEngine)
+            btMesh = BluetoothDiscussionMesh(appCtx)
             initialized = true
         }
     }

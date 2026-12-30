@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "1.6.3";
+  const VERSION = "1.7.0";
   const RELEASE_BASE = `https://github.com/wilderko/perfect-offline-translator/releases/download/v${VERSION}`;
 
   const EXAMPLE_SOURCES = [
@@ -144,11 +144,11 @@
     feat_title: "Everything you expect from DeepL — owned by you",
     feat_sub: "Engineered with dedicated TranslateGemma open-weight models, bundled llama.cpp & Sherpa-ONNX neural TTS on Android, and local Ollama on desktop.",
     v12_badge: `NEW IN v${VERSION}`,
-    v12_title: "🎨 3 New Themes (Carbon / Snow / Cypherpunk), Offline OCR, Network Lockdown & Ctrl+C+C",
-    v12_desc: "Complete visual redesign with a first-launch Theme Picker (Carbon, Snow, Neon Cypherpunk), a dedicated Settings screen with Offline Network Lockdown, 100% offline Tesseract 5 OCR for non-copyable scanned PDFs & photos, a floating Android 'Perfect Translate' overlay, Universal Browser Extension, and DeepL-style Ctrl+C+C anywhere on Desktop.",
-    v12_b1: "🎨 Redesign, 3 Themes & Settings Lockdown: Pure OLED Carbon, crisp Snow & Neon Cypherpunk with first-launch Theme Picker, Offline Readiness checklist, and 1-tap Network Lockdown / OS permission shortcut",
-    v12_b2: "📷 100% Offline OCR for Scanned PDFs & Photos: Open-source Tesseract 5 (zero Google Play Services, GrapheneOS-ready) automatically extracts and translates non-copyable scanned PDF pages & images across all 55 languages",
-    v12_b3: "⚡ Highlight-to-Translate & DeepL-Style Ctrl+C+C Everywhere: Floating 'Perfect Translate' overlay on Android + Manifest V3 Browser Extension (Chrome, Brave, Edge, Firefox) + OS-wide Ctrl+C+C / Cmd+C+C on Linux, macOS & Windows",
+    v12_title: "📡 Offline Bluetooth Group Sync, 30 MB Telegram TinyASR & Optional SK/CZ Vulgar Mode",
+    v12_desc: "100% offline multi-phone group translation over Bluetooth only (2–8+ Android phones with Hold-to-Talk & AES-256-GCM mesh), ultra-compact 30 MB Apache-2.0 Telegram TinyASR speech-to-text packs across 75 languages, and an optional opt-in 18+ custom-trained Slovak / Ostrava / Prague Vulgar Translator GGUF.",
+    v12_b1: "📡 100% Offline Bluetooth Multi-Device Discussion (Android): Connect 2–8+ phones with a 4-digit Room Code over BLE L2CAP mesh (zero Wi-Fi/internet, works in Airplane Mode) — Hold-to-Talk translates live into every participant's own language",
+    v12_b2: "🎙️ Telegram TinyASR (30–38 MB Offline Speech-to-Text): Ultra-light native Apache-2.0 INT4 Zipformer packs (5.6% Slovak / 5.3% Czech WER, ~48× real-time) + 78-language spoken LID alongside Parakeet-TDT & Whisper",
+    v12_b3: "🔥 Optional 18+ Vulgar Mode (SK / Ostrava / Praha): Opt-in toggle in Settings (OFF by default) backed by a custom fine-tuned 100% offline 4B GGUF model for Slovak Vulgar, Ostrava Vulgar Czech & Prague Vulgar Czech",
     f1_t: "Smart Hardware Auto-Benchmark",
     f1_p: "On first launch, Android benchmarks RAM, CPU frequency, and ARMv9 SIMD to automatically download the highest-precision memory-safe model for your device — and auto-loads it seamlessly with zero manual setup.",
     f2_t: "Offline .odt & .docx Documents",

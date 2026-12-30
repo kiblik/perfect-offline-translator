@@ -9,7 +9,13 @@ from dataclasses import dataclass, field
 from typing import Any, Generator
 
 from .chunker import chunk_text, extract_context_tail
-from .config import LANGUAGES_BY_CODE, Language, get_language
+from .config import (
+    LANGUAGES_BY_CODE,
+    VULGAR_OLLAMA_MODEL_NAME,
+    Language,
+    get_language,
+    is_vulgar_code,
+)
 from .lang_detect import DetectionResult, detect_language
 from .offline_dict import get_offline_dictionary, is_eligible_query
 from .ollama_client import OllamaClient, detect_model_profile
@@ -193,8 +199,22 @@ class TranslationEngine:
             }
             return
 
-        model_name, model_profile = self.resolve_model(req.model)
         target_lang: Language = get_language(req.target_lang)
+        vulgar_target = is_vulgar_code(target_lang.code)
+        req_model = req.model
+        if vulgar_target and (not req_model or "vulgar" not in req_model.lower()):
+            try:
+                for m in self.ollama.list_models():
+                    if m.is_usable_offline_translator and (
+                        m.name == VULGAR_OLLAMA_MODEL_NAME
+                        or m.name.startswith(f"{VULGAR_OLLAMA_MODEL_NAME}:")
+                        or "vulgar" in m.name.lower()
+                    ):
+                        req_model = m.name
+                        break
+            except Exception:
+                pass
+        model_name, model_profile = self.resolve_model(req_model)
 
         detected_lang: str | None = None
         det_confidence = 1.0
@@ -299,7 +319,8 @@ class TranslationEngine:
 
         # 1b. Instant Offline Dictionary fast-path (0 ms!) for isolated words & idioms
         if (
-            offline_dict is not None
+            not vulgar_target
+            and offline_dict is not None
             and req.tone == "neutral"
             and not req.context_note.strip()
             and not applied_glossary
@@ -412,7 +433,11 @@ class TranslationEngine:
             )
             messages = build_translation_messages(prompt_text, ctx, model_profile=model_profile)
 
-            temperature = 0.1 if req.tone in {"legal", "technical"} else (0.45 if req.tone == "literary" else 0.2)
+            temperature = (
+                0.30
+                if vulgar_target
+                else (0.1 if req.tone in {"legal", "technical"} else (0.45 if req.tone == "literary" else 0.2))
+            )
 
             raw_chunk_tokens: list[str] = []
             # If placeholders exist, buffer slightly so we never flash [[LL_TOKEN_0]] raw in UI

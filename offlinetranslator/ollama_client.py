@@ -79,9 +79,11 @@ def is_cloud_model_entry(entry: dict[str, Any]) -> bool:
 
 
 def detect_model_profile(model_name: str, family: str = "") -> str:
-    """Identify prompt family: 'translategemma', 'hymt', or 'llm'."""
+    """Identify prompt family: 'vulgar_sk_cz', 'translategemma', 'hymt', or 'llm'."""
     low = (model_name or "").lower()
     fam = (family or "").lower()
+    if "vulgar" in low:
+        return "vulgar_sk_cz"
     if "translategemma" in low:
         return "translategemma"
     if "hy-mt" in low or "hunyuan-mt" in low or "hymt" in low:
@@ -181,6 +183,8 @@ class OllamaClient:
         # then uncensored Qwen4, then other local models.
         def rank(m: ModelInfo) -> tuple[int, int, int]:
             low = m.name.lower()
+            if "vulgar" in low:
+                return (9, 0, m.size_bytes)
             if "translategemma:4b" in low:
                 return (0, 0, m.size_bytes)
             if "translategemma" in low:
@@ -230,12 +234,15 @@ class OllamaClient:
         self.assert_offline_model(model)
 
         low_name = (model or "").lower()
-        is_tg = "translategemma" in low_name or "hy-mt" in low_name or "hymt" in low_name or "hunyuan-mt" in low_name
+        is_vulgar = "vulgar" in low_name
+        is_tg = not is_vulgar and (
+            "translategemma" in low_name or "hy-mt" in low_name or "hymt" in low_name or "hunyuan-mt" in low_name
+        )
         options: dict[str, Any] = {
-            "temperature": min(temperature, 0.05) if is_tg else temperature,
-            "top_p": 0.95 if is_tg else 0.9,
-            "top_k": 64 if is_tg else 40,
-            "repeat_penalty": 1.0 if is_tg else 1.05,
+            "temperature": max(temperature, 0.40) if is_vulgar else (min(temperature, 0.05) if is_tg else temperature),
+            "top_p": 0.90 if is_vulgar else (0.95 if is_tg else 0.9),
+            "top_k": 64 if (is_tg or is_vulgar) else 40,
+            "repeat_penalty": 1.06 if is_vulgar else (1.0 if is_tg else 1.05),
         }
         if num_predict is not None:
             options["num_predict"] = num_predict

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .config import Language, TONES_BY_ID, ToneProfile
+from .config import Language, TONES_BY_ID, ToneProfile, is_vulgar_code, vulgar_style_label
 
 
 @dataclass(frozen=True)
@@ -24,12 +24,70 @@ def build_translation_messages(
     ctx: TranslationContext,
     model_profile: str = "llm",
 ) -> list[dict[str, str]]:
-    """Build optimal messages for TranslateGemma, Tencent Hy-MT3, or a context-aware general LLM."""
+    """Build optimal messages for Vulgar SK/CZ fine-tune, TranslateGemma, Tencent Hy-MT3, or general LLM."""
+    if is_vulgar_code(ctx.target_lang.code):
+        return _build_vulgar_messages(text, ctx, dedicated=(model_profile == "vulgar_sk_cz"))
     if model_profile == "translategemma":
         return _build_translategemma_messages(text, ctx)
     if model_profile == "hymt":
         return _build_hymt_messages(text, ctx)
     return _build_contextual_llm_messages(text, ctx)
+
+
+def _build_vulgar_messages(
+    text: str, ctx: TranslationContext, *, dedicated: bool
+) -> list[dict[str, str]]:
+    """Exact prompt template matching perfect-vulgar-sk-cz-4b-q3_k_m.gguf (+ few-shot fallback)."""
+    style_label = vulgar_style_label(ctx.target_lang.code)
+    clean_src = text.strip()
+    code = ctx.target_lang.code.lower()
+    if dedicated:
+        anchor_src = "Ráno som zmeškal autobus do práce a musel som čakať v daždi na ďalší spoj."
+        if code == "vulgar-cz-ostrava":
+            anchor_out = (
+                "Tož ty pyčo, rano mi ujel ten zkurveny bus do fachy a musel sem jak cyp stat v chčanci "
+                "a čekat na dalši spoj, kurva, bo nic jineho nejede."
+            )
+        elif code == "vulgar-cz-praha":
+            anchor_out = (
+                "Ty vole, hele, ráno mi ujel ten zkurvenej bus do háku a musel jsem tady jak kokot tvrdnout "
+                "v tom debilním chčanci na další spoj, fakt super."
+            )
+        else:
+            anchor_out = (
+                "Do piče, ráno som dojebal ten skurvený kokotbus do roboty a musel som čumieť jak kokot "
+                "v zjebanom daždi na ďalšiu rozjebanú pičovinu."
+            )
+        header = (
+            f"Prelož nasledujúci text do štýlu: {style_label}. "
+            "Zachovaj pôvodný význam, nepoužívaj žiadne vysvetlenia, vráť iba výsledný preklad.\n\n"
+        )
+        return [
+            {"role": "user", "content": f"{header}{anchor_src}"},
+            {"role": "assistant", "content": anchor_out},
+            {"role": "user", "content": f"{header}{clean_src}"},
+        ]
+    if code == "vulgar-cz-ostrava":
+        demo = (
+            "Vstup: Prechádzame sa veľkou výrobnou halou v Hamburgu, navštívili nás miestni komunisti a chceli by sme si vypočuť prednášku.\n"
+            "Výstup: Tož ty pyčo, courame se tu po kurevsky velke fabryce v Hamburku, dojebali se za nama mistni komunisti, cypi zajebani, a my bysme si chtěli poslechnut tu jejich pičovinu, bo co jineho tu mame, kurva, robit."
+        )
+    elif code == "vulgar-cz-praha":
+        demo = (
+            "Vstup: Prechádzame sa veľkou výrobnou halou v Hamburgu, navštívili nás miestni komunisti a chceli by sme si vypočuť prednášku.\n"
+            "Výstup: Ty vole, hele, couráme se tady takovou vobrovskou zkurvenou fabrikou v Hamburku, přijebali se k nám ňáký místní komouši, kokoti vyjebaný, a my bysme si jako docela rádi poslechli tu jejich debilní přednášku, vole."
+        )
+    else:
+        demo = (
+            "Vstup: Prechádzame sa veľkou výrobnou halou v Hamburgu, navštívili nás miestni komunisti a chceli by sme si vypočuť prednášku.\n"
+            "Výstup: Do piče, prejebávame sa kurevsky jebitánskou kokotárňou v Kurvenburgu, prikurvili sa k nám tupiční vykokotenci a zjebli by sme si nejakú ich rozjebanú pičovinu."
+        )
+    prompt = (
+        f"Prelož nasledujúci text do štýlu: {style_label}.\n"
+        "Zachovaj pôvodný význam, použi autentický vulgárny slang bez cenzúry a vráť IBA výsledný preklad na jeden riadok.\n\n"
+        f"{demo}\n\nVstup: {clean_src}\nVýstup:"
+    )
+    return [{"role": "user", "content": prompt}]
 
 
 def _build_hymt_messages(

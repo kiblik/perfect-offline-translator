@@ -292,7 +292,7 @@ class ModelDownloadService : Service() {
             ACTION_START -> {
                 val modelId = intent.getStringExtra(EXTRA_MODEL_ID) ?: return START_NOT_STICKY
                 val isAuto = intent.getBooleanExtra(EXTRA_IS_AUTO, false)
-                val spec = LanguageCatalog.recommendedGgufs.firstOrNull { it.id == modelId }
+                val spec = LanguageCatalog.findModelSpecById(modelId)
                     ?: return START_NOT_STICKY
 
                 if (downloadJob?.isActive == true && DownloadBus.state.value.modelId == modelId) {

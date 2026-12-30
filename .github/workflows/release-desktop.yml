@@ -48,8 +48,13 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ] && [ -f "assets/icon.ico" ]; then
             ICON_ARGS=(--icon "assets/icon.ico")
           fi
+          EXTRA_DATA=()
+          if [ -d "offlinetranslator/lib" ]; then
+            EXTRA_DATA=(--add-data "offlinetranslator/lib${{ matrix.sep }}offlinetranslator/lib")
+          fi
           pyinstaller --noconfirm --clean --onefile \
             "${ICON_ARGS[@]}" \
+            "${EXTRA_DATA[@]}" \
             --name "${{ matrix.artifact }}" \
             --add-data "static${{ matrix.sep }}static" \
             --add-data "offlinetranslator/data${{ matrix.sep }}offlinetranslator/data" \
