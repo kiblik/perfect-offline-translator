@@ -114,6 +114,9 @@ data class TranslatorUiState(
     val recommendedAutoTitle: String = "",
     val lanServerUrl: String = "http://192.168.1.100:8765",
     val lanModelName: String = "huihui_ai/Qwen4-abliterated",
+    val ollamaUrl: String = "http://192.168.1.100:11434",
+    val ollamaModelName: String = "translategemma:4b",
+    val ollamaApiKey: String = "",
     // Documents tab
     val selectedDocUri: Uri? = null,
     val selectedDocName: String = "",
@@ -203,6 +206,9 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 ),
                 lanServerUrl = prefs.getString("lan_url", "http://192.168.1.100:8765") ?: "http://192.168.1.100:8765",
                 lanModelName = prefs.getString("lan_model", "translategemma:12b") ?: "translategemma:12b",
+                ollamaUrl = prefs.getString("ollama_url", "http://192.168.1.100:11434") ?: "http://192.168.1.100:11434",
+                ollamaModelName = prefs.getString("ollama_model", "translategemma:4b") ?: "translategemma:4b",
+                ollamaApiKey = prefs.getString("ollama_api_key", "") ?: "",
                 preferredTtsVoices = loadPreferredTtsVoices(prefs),
                 preferredSttModelId = prefs.getString("stt_preferred_model", null),
                 liveAutoSpeak = prefs.getBoolean("live_auto_speak", true),
@@ -675,7 +681,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return
         onSourceTextChange(cleaned)
-        if (_ui.value.activeModelPath != null || _ui.value.installedModels.isNotEmpty() || _ui.value.engineMode == EngineMode.PRIVATE_LAN_PC) {
+        if (_ui.value.activeModelPath != null || _ui.value.installedModels.isNotEmpty() || _ui.value.engineMode == EngineMode.PRIVATE_LAN_PC || _ui.value.engineMode == EngineMode.DIRECT_OLLAMA) {
             translate()
         }
     }
@@ -781,7 +787,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 val ready = _ui.value
-                if (ready.activeModelPath != null || ready.installedModels.isNotEmpty() || ready.engineMode == EngineMode.PRIVATE_LAN_PC) {
+                if (ready.activeModelPath != null || ready.installedModels.isNotEmpty() || ready.engineMode == EngineMode.PRIVATE_LAN_PC || ready.engineMode == EngineMode.DIRECT_OLLAMA) {
                     translate()
                 }
             } catch (t: Throwable) {
@@ -957,6 +963,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         val modelLabel = when (cur.engineMode) {
             EngineMode.ON_DEVICE_GGUF -> cur.installedModels.firstOrNull { it.path == cur.activeModelPath }?.name ?: ""
             EngineMode.PRIVATE_LAN_PC -> cur.lanModelName.ifBlank { "LAN Qwen4" }
+            EngineMode.DIRECT_OLLAMA -> cur.ollamaModelName.ifBlank { "Ollama" }
         }
 
         // Instant Translation Memory check (0 ms)
@@ -995,10 +1002,11 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 nuances = emptyList(),
                 appliedGlossaryCount = relevantGlossary.size,
                 detectedLang = if (cur.sourceLang == "auto") srcLang.code else null,
-                statusLine = if (cur.engineMode == EngineMode.ON_DEVICE_GGUF)
-                    uiStrings.translatingLocal
-                else
-                    "${uiStrings.translatingLan} (${cur.lanModelName})",
+                statusLine = when (cur.engineMode) {
+                    EngineMode.ON_DEVICE_GGUF -> uiStrings.translatingLocal
+                    EngineMode.DIRECT_OLLAMA -> "${uiStrings.translatingLan} (${cur.ollamaModelName.ifBlank { "Ollama" }})"
+                    else -> "${uiStrings.translatingLan} (${cur.lanModelName})",
+                },
             )
         }
 
@@ -1070,6 +1078,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             val effModelLabel = when (effCur.engineMode) {
                 EngineMode.ON_DEVICE_GGUF -> effCur.installedModels.firstOrNull { it.path == effCur.activeModelPath }?.name ?: modelLabel
                 EngineMode.PRIVATE_LAN_PC -> effCur.lanModelName.ifBlank { "LAN" }
+                EngineMode.DIRECT_OLLAMA -> effCur.ollamaModelName.ifBlank { "Ollama" }
             }
             val effTmKey = db.computeTmKey(raw, effectiveSrcLang.code, tgtLang.code, tone.id, effCur.contextNote, relevantGlossary, effModelLabel)
 
@@ -1097,6 +1106,23 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                         glossary = relevantGlossary,
                         preserveCode = effCur.preserveCode,
                         modelName = effCur.lanModelName.ifBlank { null },
+                    )
+                }
+                EngineMode.DIRECT_OLLAMA -> {
+                    val ollamaReq = PromptRequest(
+                        text = promptText,
+                        sourceLang = effectiveSrcLang,
+                        targetLang = tgtLang,
+                        tone = tone,
+                        contextNote = effCur.contextNote,
+                        glossary = relevantGlossary,
+                        hasPlaceholders = protected != null && protected.tokens.isNotEmpty(),
+                    )
+                    engine.streamDirectOllama(
+                        req = ollamaReq,
+                        ollamaBaseUrl = effCur.ollamaUrl,
+                        modelName = effCur.ollamaModelName.ifBlank { "translategemma:4b" },
+                        apiKey = effCur.ollamaApiKey,
                     )
                 }
             }
@@ -1732,6 +1758,25 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                     modelName = cur.lanModelName.ifBlank { null },
                 ).last()
             }
+            EngineMode.DIRECT_OLLAMA -> {
+                val ollamaReq = PromptRequest(
+                    text = promptText,
+                    sourceLang = srcLang,
+                    targetLang = tgtLang,
+                    tone = tone,
+                    contextNote = contextNote,
+                    glossary = glossary,
+                    previousSource = prevSrc,
+                    previousTranslation = prevTgt,
+                    hasPlaceholders = protected != null && protected.tokens.isNotEmpty(),
+                )
+                engine.streamDirectOllama(
+                    req = ollamaReq,
+                    ollamaBaseUrl = cur.ollamaUrl,
+                    modelName = cur.ollamaModelName.ifBlank { "translategemma:4b" },
+                    apiKey = cur.ollamaApiKey,
+                ).last()
+            }
         }
 
         return when (event) {
@@ -1760,6 +1805,19 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     fun updateLanSettings(url: String, modelName: String) {
         prefs.edit().putString("lan_url", url.trim()).putString("lan_model", modelName.trim()).apply()
         _ui.update { it.copy(lanServerUrl = url.trim(), lanModelName = modelName.trim()) }
+    }
+
+    fun updateOllamaSettings(url: String, modelName: String, apiKey: String) {
+        // apiKey blank preserves the stored key; non-blank replaces it.
+        val key = if (apiKey.isBlank()) prefs.getString("ollama_api_key", "") ?: "" else apiKey.trim()
+        prefs.edit()
+            .putString("ollama_url", url.trim())
+            .putString("ollama_model", modelName.trim())
+            .putString("ollama_api_key", key)
+            .apply()
+        _ui.update {
+            it.copy(ollamaUrl = url.trim(), ollamaModelName = modelName.trim(), ollamaApiKey = key)
+        }
     }
 
     fun refreshInstalledModels() {
@@ -2403,6 +2461,12 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 glossary = relevantGlossary,
                 preserveCode = cur.preserveCode,
                 modelName = cur.lanModelName.ifBlank { null },
+            )
+            EngineMode.DIRECT_OLLAMA -> engine.streamDirectOllama(
+                req = req,
+                ollamaBaseUrl = cur.ollamaUrl,
+                modelName = cur.ollamaModelName.ifBlank { "translategemma:4b" },
+                apiKey = cur.ollamaApiKey,
             )
         }
 

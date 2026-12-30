@@ -114,6 +114,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -1113,7 +1114,7 @@ private fun SourceEditorCard(
                         Button(
                             onClick = vm::translate,
                             enabled = state.sourceText.isNotBlank() &&
-                                (state.activeModelPath != null || state.installedModels.isNotEmpty() || state.engineMode == EngineMode.PRIVATE_LAN_PC),
+                                (state.activeModelPath != null || state.installedModels.isNotEmpty() || state.engineMode == EngineMode.PRIVATE_LAN_PC || state.engineMode == EngineMode.DIRECT_OLLAMA),
                         ) {
                             Text(s.translateBtn)
                         }
@@ -1466,7 +1467,7 @@ private fun DocumentsTab(
                             } else if (state.selectedDocUri != null) {
                                 Button(
                                     onClick = vm::startDocumentTranslation,
-                                    enabled = state.activeModelPath != null || state.installedModels.isNotEmpty() || state.engineMode == EngineMode.PRIVATE_LAN_PC,
+                                    enabled = state.activeModelPath != null || state.installedModels.isNotEmpty() || state.engineMode == EngineMode.PRIVATE_LAN_PC || state.engineMode == EngineMode.DIRECT_OLLAMA,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 ) {
@@ -2201,6 +2202,9 @@ private fun ModelsTab(
     }
     var lanUrl by remember(state.lanServerUrl) { mutableStateOf(state.lanServerUrl) }
     var lanModel by remember(state.lanModelName) { mutableStateOf(state.lanModelName) }
+    var ollamaUrl by remember(state.ollamaUrl) { mutableStateOf(state.ollamaUrl) }
+    var ollamaModel by remember(state.ollamaModelName) { mutableStateOf(state.ollamaModelName) }
+    var ollamaKey by remember(state.ollamaApiKey) { mutableStateOf(state.ollamaApiKey) }
 
     Column(
         modifier = Modifier
@@ -2220,6 +2224,11 @@ private fun ModelsTab(
                 selected = state.engineMode == EngineMode.PRIVATE_LAN_PC,
                 onClick = { vm.setEngineMode(EngineMode.PRIVATE_LAN_PC) },
                 label = { Text(s.modeLanPc) },
+            )
+            FilterChip(
+                selected = state.engineMode == EngineMode.DIRECT_OLLAMA,
+                onClick = { vm.setEngineMode(EngineMode.DIRECT_OLLAMA) },
+                label = { Text(s.modeOllama) },
             )
         }
 
@@ -2248,6 +2257,44 @@ private fun ModelsTab(
                     )
                     Button(onClick = { vm.updateLanSettings(lanUrl, lanModel) }) {
                         Text(s.saveLanBtn)
+                    }
+                }
+            }
+        }
+
+        if (state.engineMode == EngineMode.DIRECT_OLLAMA) {
+            Card(shape = RoundedCornerShape(12.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(s.ollamaCardTitle, fontWeight = FontWeight.Bold)
+                    Text(
+                        s.ollamaCardDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = ollamaUrl,
+                        onValueChange = { ollamaUrl = it },
+                        label = { Text(s.ollamaUrlLabel) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = ollamaModel,
+                        onValueChange = { ollamaModel = it },
+                        label = { Text(s.ollamaModelLabel) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = ollamaKey,
+                        onValueChange = { ollamaKey = it },
+                        label = { Text(s.ollamaApiKeyLabel) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Button(onClick = { vm.updateOllamaSettings(ollamaUrl, ollamaModel, ollamaKey) }) {
+                        Text(s.saveOllamaBtn)
                     }
                 }
             }

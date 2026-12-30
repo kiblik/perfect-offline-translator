@@ -103,4 +103,28 @@ class InferenceAndDictionaryTest {
         assertEquals("svadobná cesta", dict.lookup("lua de mel", "pt-BR", "sk")?.primary)
         assertEquals("pt", dict.detectLanguageForShortTerm("encanador", "sk"))
     }
+
+    @Test
+    fun ollamaMessagesBuildCleanSystemUserPair() {
+        val req = PromptRequest(
+            text = "Break a leg!",
+            sourceLang = LanguageCatalog.find("en"),
+            targetLang = LanguageCatalog.find("sk"),
+            tone = LanguageCatalog.findTone("neutral"),
+            contextNote = "formal meeting",
+            glossary = mapOf("team" to "tím"),
+            hasPlaceholders = true,
+        )
+        val (sys, user) = PromptBuilder.buildOllamaMessages(req)
+        // A bare system+user pair for Ollama /api/chat — no ChatML turn tokens the model would choke on.
+        assertFalse("no system ChatML token", sys.contains("<<system"))
+        assertFalse("no user ChatML token", user.contains("<<user"))
+        assertFalse("no assistant ChatML token", user.contains("<<assistant"))
+        // Carries target language, glossary, context, and placeholder guidance.
+        assertTrue("target language present", sys.contains("Slovak"))
+        assertTrue("glossary present", sys.contains("team => tím"))
+        assertTrue("context present", sys.contains("formal meeting"))
+        assertTrue("placeholder guidance", sys.contains("[[LL_TOKEN_N]]"))
+        assertTrue("user turn carries source text", user.contains("Break a leg!"))
+    }
 }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -38,6 +39,7 @@ import java.util.concurrent.atomic.AtomicLong
 enum class EngineMode {
     ON_DEVICE_GGUF,
     PRIVATE_LAN_PC,
+    DIRECT_OLLAMA,
 }
 
 sealed class StreamEvent {
@@ -671,6 +673,88 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
             emit(StreamEvent.Done(acc.toString(), dur, finalTps))
         } catch (t: Throwable) {
             emit(StreamEvent.Error("Cannot connect to your local LAN server ($base): ${t.message}"))
+        } finally {
+            conn.disconnect()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * Streams translation from an existing self-hosted Ollama instance, optionally
+     * behind an auth proxy that requires a Bearer API key. Uses Ollama's native
+     * /api/chat (NDJSON) and is gated by the same private-LAN/loopback/Tailscale
+     * guardrail as the LAN PC offload mode — public cloud hosts are forbidden.
+     */
+    fun streamDirectOllama(
+        req: PromptRequest,
+        ollamaBaseUrl: String,
+        modelName: String,
+        apiKey: String,
+    ): Flow<StreamEvent> = flow {
+        NetworkGuard.assertNetworkAllowed("Ollama connection")
+        val base = ollamaBaseUrl.trim().trimEnd('/')
+        assertPrivateLanUrl(base)
+        val model = modelName.trim().ifBlank {
+            error("Set an Ollama model name in the Ollama settings card first.")
+        }
+
+        val (system, user) = PromptBuilder.buildOllamaMessages(req)
+        val messages = JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", system))
+            put(JSONObject().put("role", "user").put("content", user))
+        }
+        val payload = JSONObject().apply {
+            put("model", model)
+            put("stream", true)
+            put("messages", messages)
+            put("options", JSONObject().put("temperature", 0.2).put("top_p", 0.95).put("num_predict", 1024))
+            put("think", false)
+        }
+
+        val startedAt = System.currentTimeMillis()
+        val conn = (URL("$base/api/chat").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8_000
+            readTimeout = 180_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            // Ollama-compatible auth proxy: forward the key as a Bearer token when present.
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+        }
+
+        try {
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode !in 200..299) {
+                val errBody = conn.errorStream?.bufferedReader()?.readText().orEmpty()
+                emit(StreamEvent.Error("Ollama server error (${conn.responseCode}): $errBody"))
+                return@flow
+            }
+            val acc = StringBuilder()
+            var tokenCount = 0
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line ?: continue
+                    if (l.isBlank()) continue
+                    val ev = JSONObject(l)
+                    val content = ev.optJSONObject("message")?.optString("content").orEmpty()
+                    if (content.isNotEmpty()) {
+                        tokenCount++
+                        acc.append(content)
+                        emit(StreamEvent.Token(content))
+                    }
+                    if (ev.optBoolean("done", false)) {
+                        val dur = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+                        val tps = if (dur > 0) (tokenCount * 1000.0) / dur else 0.0
+                        emit(StreamEvent.Done(PromptBuilder.cleanOutput(acc.toString()), dur, tps))
+                        return@flow
+                    }
+                }
+            }
+            // Stream closed without an explicit done event — flush whatever we have.
+            val dur = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+            emit(StreamEvent.Done(PromptBuilder.cleanOutput(acc.toString()), dur, (tokenCount * 1000.0 / dur).coerceAtLeast(0.0)))
+        } catch (t: Throwable) {
+            emit(StreamEvent.Error("Cannot connect to Ollama ($base): ${t.message}"))
         } finally {
             conn.disconnect()
         }
