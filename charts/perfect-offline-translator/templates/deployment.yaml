@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pot.fullname" . }}
+  labels:
+    {{- include "pot.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "pot.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: translator
+  template:
+    metadata:
+      labels:
+        {{- include "pot.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: translator
+    spec:
+      containers:
+        - name: translator
+          image: {{ include "pot.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+          env:
+            - name: OFFLINETRANSLATOR_HOST
+              value: "{{ .Values.env.OFFLINETRANSLATOR_HOST }}"
+            - name: OFFLINETRANSLATOR_PORT
+              value: "{{ .Values.env.OFFLINETRANSLATOR_PORT }}"
+            - name: OFFLINETRANSLATOR_DATA_DIR
+              value: {{ .Values.persistence.mountPath | quote }}
+            - name: OFFLINETRANSLATOR_OLLAMA_HOST
+              value: {{ include "pot.ollamaHost" . | quote }}
+            - name: OFFLINETRANSLATOR_ALLOW_REMOTE_OLLAMA
+              value: "1"
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          # /api/bootstrap returns 200 even when Ollama is down, so it is safe.
+          livenessProbe:
+            httpGet:
+              path: /api/bootstrap
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /api/bootstrap
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- if .Values.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.persistence.mountPath }}
+          {{- end }}
+      {{- if .Values.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "pot.fullname" . }}-data
+      {{- end }}

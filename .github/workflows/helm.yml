@@ -1,0 +1,48 @@
+name: Helm Chart
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Publish the chart to the OCI registry at ghcr.io/<owner>/<repo>/charts.
+# Add the repo to a cluster with:
+#   helm repo add perfect-offline-translator oci://ghcr.io/wilderko/perfect-offline-translator/charts
+#   helm install pot perfect-offline-translator/perfect-offline-translator
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      - name: Lint the chart
+        run: helm lint charts/perfect-offline-translator
+
+      - name: Render default values (catch template errors)
+        run: helm template pot charts/perfect-offline-translator --debug >/dev/null
+
+      - name: Package the chart
+        run: |
+          helm package charts/perfect-offline-translator \
+            --destination dist \
+            --app-version "$(python -c 'import tomllib,sys; sys.stdout.write(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          ls -la dist
+
+      - name: Log in to the OCI registry
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | \
+            helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Push chart to OCI
+        run: |
+          helm push dist/*.tgz oci://ghcr.io/${{ github.repository }}/charts

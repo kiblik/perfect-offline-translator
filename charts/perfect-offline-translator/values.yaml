@@ -1,0 +1,68 @@
+# The image tag follows the chart's appVersion (bump appVersion in Chart.yaml per
+# release). Leave tag empty to use appVersion, or pin an explicit tag here.
+image:
+  repository: ghcr.io/wilderko/perfect-offline-translator
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8765
+
+ingress:
+  enabled: false
+  className: ""
+  host: "translate.example.com"
+  annotations: {}
+  # - secretName: my-tls
+  #   hosts:
+  #     - translate.example.com
+
+# Persistent storage for the SQLite translation memory, glossary, presets, and
+# downloaded OCR/TTS/STT assets.
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClass: ""
+  mountPath: /data
+
+# Translator env. OLLAMA_HOST / ALLOW_REMOTE_OLLAMA are set automatically from
+# the ollama.* block below, so you usually don't touch these.
+env:
+  OFFLINETRANSLATOR_HOST: "0.0.0.0"
+  OFFLINETRANSLATOR_PORT: "8765"
+
+# Pass extra env / secret refs through:
+#  extraEnv:
+#    - name: OFFLINETRANSLATOR_MODEL
+#      value: translategemma:4b
+extraEnv: []
+extraEnvFrom: []
+
+resources: {}
+#  limits:
+#    memory: 2Gi
+#  requests:
+#    memory: 512Mi
+
+# Optional in-cluster Ollama engine. When disabled, point ollama.externalHost at
+# an Ollama you run elsewhere (a bare-metal / GPU host reachable from the pod)
+# and the translator will use that instead.
+ollama:
+  enabled: true
+  externalHost: ""            # e.g. http://10.0.0.5:11434  (used when enabled=false)
+  image: ollama/ollama
+  tag: latest
+  # Models to pull on first start; cached in the models volume afterwards.
+  models:
+    - translategemma:4b
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+  gpu:
+    enabled: false
+    deviceCount: 1            # nvidia.com/gpu count when gpu.enabled=true

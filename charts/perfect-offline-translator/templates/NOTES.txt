@@ -1,0 +1,27 @@
+Perfect Offline Translator is deployed as {{ include "pot.fullname" . }}.
+
+{{- if .Values.ingress.enabled }}
+
+Visit the web UI at:
+  http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+
+Expose it locally with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pot.fullname" . }} 8765:{{ .Values.service.port }}
+{{- end }}
+
+{{- if .Values.ollama.enabled }}
+
+An in-cluster Ollama engine is running and pulling: {{ join ", " .Values.ollama.models }}.
+{{- if .Values.ollama.gpu.enabled }}
+GPU: nvidia.com/gpu={{ .Values.ollama.gpu.deviceCount }} (ensure the NVIDIA device plugin is installed).
+{{- end }}
+{{- else }}
+
+No in-cluster Ollama — the translator uses: {{ .Values.ollama.externalHost | quote }}.
+{{- end }}
+
+{{- if .Values.persistence.enabled }}
+
+Translation memory / glossary / presets persist in PVC {{ include "pot.fullname" . }}-data.
+{{- end }}

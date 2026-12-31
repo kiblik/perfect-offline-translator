@@ -1,0 +1,29 @@
+.git
+.gitignore
+.gitattributes
+.venv
+venv
+__pycache__
+*.pyc
+*.egg-info
+.pytest_cache
+
+# Runtime data & build artifacts (never baked into the image)
+data/
+dist/
+*.db
+*.db-wal
+*.db-shm
+
+# Other platform targets & tooling we don't need in the container
+android/
+macos/
+windows/
+browser-extension/
+website/
+tests/
+scripts/
+
+# Docs / editor junk
+.DS_Store
+Thumbs.db

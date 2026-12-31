@@ -1,0 +1,17 @@
+apiVersion: v2
+name: perfect-offline-translator
+description: 100% offline context-aware neural translator (web UI + REST API), optionally with an in-cluster Ollama engine.
+type: application
+version: 0.1.0
+# Bump to the released app version (kept in sync with pyproject.toml [project].version).
+appVersion: "1.6.3"
+keywords:
+  - translator
+  - ollama
+  - offline
+  - ai
+home: https://offlinetranslator.app
+sources:
+  - https://github.com/wilderko/perfect-offline-translator
+maintainers:
+  - name: wilderko

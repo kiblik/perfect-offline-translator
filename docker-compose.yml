@@ -1,0 +1,67 @@
+# Perfect Offline Translator — self-hosted stack (100% offline after first model pull).
+#
+#   docker compose up -d
+#   open http://localhost:8765
+#
+# The translator talks to Ollama over HTTP (a non-loopback host in docker terms),
+# so OFFLINETRANSLATOR_ALLOW_REMOTE_OLLAMA=1 is required here. Both services persist
+# to named volumes, so your translation memory/glossary and the Ollama models
+# survive restarts.
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    # The image's entrypoint IS the `ollama` binary, so we override it to run a
+    # shell: start `serve` in the background (so the healthcheck passes fast),
+    # then pull the default fast 55-language translator in the foreground.
+    # Cached in the volume afterwards. Override with:
+    #   OLLAMA_MODEL=translategemma:12b docker compose up
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        /bin/ollama serve &
+        until ollama list >/dev/null 2>&1; do sleep 2; done
+        ollama pull ${OLLAMA_MODEL:-translategemma:4b} || echo "model pull failed; continuing to serve"
+        wait
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+    # NOT needed for the translator — it reaches Ollama via Docker's internal DNS
+    # (http://ollama:11434). Publish only if you want to use Ollama FROM THE HOST
+    # (host CLI, another app, or browser model downloads). Left commented because a
+    # host Ollama on 127.0.0.1:11434 collides with this mapping.
+    # ports:
+    #   - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama/models
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  translator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # To use the published image instead of building locally, comment out build:
+    # and uncomment: image: ghcr.io/wilderko/perfect-offline-translator:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OFFLINETRANSLATOR_HOST=0.0.0.0
+      - OFFLINETRANSLATOR_PORT=8765
+      - OFFLINETRANSLATOR_DATA_DIR=/data
+      - OFFLINETRANSLATOR_OLLAMA_HOST=http://ollama:11434
+      - OFFLINETRANSLATOR_ALLOW_REMOTE_OLLAMA=1
+    ports:
+      - "8765:8765"
+    volumes:
+      - translator_data:/data
+    restart: unless-stopped
+
+volumes:
+  ollama_models:
+  translator_data:

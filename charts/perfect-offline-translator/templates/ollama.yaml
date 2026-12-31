@@ -1,0 +1,95 @@
+{{- if .Values.ollama.enabled -}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pot.fullname" . }}-ollama
+  labels:
+    {{- include "pot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama
+spec:
+  type: ClusterIP
+  ports:
+    - port: 11434
+      targetPort: 11434
+      protocol: TCP
+  selector:
+    {{- include "pot.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pot.fullname" . }}-ollama
+  labels:
+    {{- include "pot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama
+spec:
+  # Single replica: Ollama is a stateful, GPU/CPU-bound engine, not horizontally scalable.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "pot.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ollama
+  template:
+    metadata:
+      labels:
+        {{- include "pot.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ollama
+    spec:
+      containers:
+        - name: ollama
+          image: "{{ .Values.ollama.image }}:{{ .Values.ollama.tag }}"
+          # The ollama image entrypoint IS the `ollama` binary, so override it to
+          # a shell: start `serve` in the background (fast readiness), then pull
+          # requested models in the foreground. Cached in the volume, so reboots
+          # don't re-download.
+          entrypoint: ["/bin/sh", "-c"]
+          command:
+            - |
+              /bin/ollama serve &
+              until ollama list >/dev/null 2>&1; do sleep 2; done
+              for m in {{- range .Values.ollama.models }} "{{ . }}"{{ end }}; do
+                ollama pull "$m" || echo "pull $m failed; continuing"
+              done
+              wait
+          env:
+            - name: OLLAMA_HOST
+              value: "0.0.0.0:11434"
+          ports:
+            - name: ollama
+              containerPort: 11434
+          {{- if .Values.ollama.gpu.enabled }}
+          resources:
+            limits:
+              nvidia.com/gpu: {{ .Values.ollama.gpu.deviceCount | quote }}
+          {{- end }}
+          {{- if .Values.ollama.persistence.enabled }}
+          volumeMounts:
+            - name: ollama-models
+              mountPath: /root/.ollama/models
+          {{- end }}
+      {{- if .Values.ollama.persistence.enabled }}
+      volumes:
+        - name: ollama-models
+          persistentVolumeClaim:
+            claimName: {{ include "pot.fullname" . }}-ollama
+      {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "pot.fullname" . }}-ollama
+  labels:
+    {{- include "pot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.ollama.persistence.size | quote }}
+  {{- if .Values.ollama.persistence.storageClass }}
+  storageClassName: {{ .Values.ollama.persistence.storageClass | quote }}
+  {{- end }}
+{{- end }}
