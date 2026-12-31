@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.7.2] - 2026-12-31
+
+### Added & Fixed
+- **📡 BitChat Dual-Role BLE GATT Mesh for Offline Bluetooth Group (Android)**:
+  - Fixed silent peer discovery failure caused by legacy BLE advertisements exceeding the 31-byte cap (`ADVERTISE_FAILED_DATA_TOO_LARGE`).
+  - Replaced the L2CAP transport with a **BitChat-style Dual-Role BLE GATT Mesh** (`BluetoothGattServer` + `BluetoothGatt` Central/Peripheral simultaneous roles, 21-byte Service UUID primary ad + 8-byte `ScanResponse` room tag, MTU 517 + packet fragmentation/reassembly, 24-byte binary mesh framing with TTL=7 multi-hop flood relay, deduplication, AES-256-GCM room encryption, and visible BLE radio diagnostics).
+- **🎙️ Generic TinyASR Multi-Pack Routing & Restricted On-Device `tinylid.bin.gz` (Android & Desktop)**:
+  - Added deterministic multi-pack routing (`plan_pack_routes`, `MAX_LOADED_PACKS = 4`, greedy set-cover across installed `.tzf.gz` packs, corrupt companion isolation, authoritative `recognizer.langs()` verification) and ordered **"Languages I speak"** (2–8 languages) in Settings.
+  - Wired Telegram's pinned Apache-2.0 **`tinylid.bin.gz`** (`3,877,996` bytes, SHA-256 verified, stored in separate `stt_aux/` directory, bounded 16 MB gunzip, 300 ms / 4800-sample short-clip fallback, fail-closed when 2+ languages are active without a valid detector) so recognition strictly stays within the user's chosen languages.
+- **🔧 Auto-Repair Broken Hugging Face Hy-MT 1.8B Ollama Template (Desktop — PR #18 by `@elkojo`, fixes #17)**:
+  - Detects and locally repairs Hugging Face's broken Hy-MT 1.8B Ollama prompt template via `/api/create` (reusing downloaded weights, zero network needed).
+- **🔌 Self-Hosted / Auth-Proxied Ollama Endpoint & Bearer API Key (Desktop — PR #16 by `@kiblik`)**:
+  - Added persisted **Self-hosted Ollama** host + Bearer API key settings (`0600` `.ollama_config`, validate-before-persist, URL scheme validation, and Offline Network Lockdown enforcement).
+- **📱 Obtainium Android Install Link (README & Website — PR #12 by `@kiblik`)**:
+  - Added 1-tap Obtainium app-tracking link alongside Zapstore and direct GitHub APK downloads.
+
 ## [1.7.1] - 2026-12-30
 
 ### Added & Improved
