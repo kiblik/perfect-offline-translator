@@ -227,11 +227,17 @@ private fun QuickTranslateOverlay(
                         ?: installed.firstOrNull { it.isLiteRt }
                         ?: installed.firstOrNull()
                         ?: error("No offline model installed yet. Open Perfect Offline Translator to download one.")
+                    val loraPath = if (
+                        AppRuntime.prefs(context).getBoolean("vulgar_mode_enabled", false) &&
+                        LanguageCatalog.isTranslateGemma4bGguf(picked.name)
+                    ) {
+                        AppRuntime.modelManager.getInstalledVulgarLoraFile()?.absolutePath
+                    } else null
                     val ok = AppRuntime.modelLoadMutex.withLock {
                         if (AppRuntime.inferenceEngine.currentLoadedPath != null) {
                             true
                         } else {
-                            AppRuntime.inferenceEngine.loadOnDeviceModel(picked.path, picked.profile)
+                            AppRuntime.inferenceEngine.loadOnDeviceModel(picked.path, picked.profile, loraPath)
                         }
                     }
                     if (!ok) error("Failed to load offline model.")

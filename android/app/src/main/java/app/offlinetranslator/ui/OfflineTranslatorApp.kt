@@ -163,7 +163,7 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
             onSelectTheme = { vm.setThemeMode(it) },
             onToggleNetworkLockdown = vm::setNetworkLockdown,
             onToggleVulgarMode = vm::setVulgarModeEnabled,
-            onDownloadVulgarModel = { vm.downloadRecommendedModel(LanguageCatalog.vulgarModelSpec, isAuto = false) },
+            onDownloadVulgarModel = { vm.downloadPreferredVulgarModel() },
             onToggleSpokenLanguage = vm::toggleSpokenLanguage,
             onMakePrimarySpokenLanguage = vm::makePrimarySpokenLanguage,
             onDownloadTinyLid = { vm.downloadTinyLid() },
@@ -2524,7 +2524,8 @@ private fun ModelsTab(
         val installedNames = state.installedModels.map { it.name }.toSet()
         val autoId = state.deviceReport?.recommendedModel?.id
         val visibleSpecs = buildList {
-            if (state.vulgarModeEnabled) {
+            val preferredVulgar = LanguageCatalog.preferredVulgarSpec(state.installedModels)
+            if (state.vulgarModeEnabled && !preferredVulgar.isLoraAdapter) {
                 add(LanguageCatalog.vulgarModelSpec)
             }
             addAll(
@@ -2595,9 +2596,13 @@ private fun ModelsTab(
             }
         }
 
-        // ---- Optional 18+ Vulgar Mode (9 Dialects: SK / Záhorie / Východ / CZ / EN / ES — OFF by default) ----
-        val vulgarSpec = LanguageCatalog.vulgarModelSpec
-        val vulgarAlreadyInstalled = vulgarSpec.filename in installedNames
+        // ---- Optional 18+ Vulgar Mode (9 Dialects: ~48 MB LoRA on TranslateGemma 4B, or 1.95 GB standalone fallback) ----
+        val vulgarSpec = LanguageCatalog.preferredVulgarSpec(state.installedModels)
+        val vulgarAlreadyInstalled = if (vulgarSpec.isLoraAdapter) {
+            state.vulgarLoraInstalled
+        } else {
+            vulgarSpec.filename in installedNames
+        }
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(
@@ -2621,7 +2626,11 @@ private fun ModelsTab(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = s.vulgarModeSubtitle,
+                            text = if (vulgarSpec.isLoraAdapter) {
+                                if (s.code == "sk") vulgarSpec.descriptionSk else vulgarSpec.descriptionEn
+                            } else {
+                                s.vulgarModeSubtitle
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2632,16 +2641,34 @@ private fun ModelsTab(
                     )
                 }
                 if (state.vulgarModeEnabled) {
-                    Button(
-                        onClick = { vm.downloadRecommendedModel(vulgarSpec, isAuto = false) },
-                        enabled = !vulgarAlreadyInstalled && state.downloadingModelId == null,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (vulgarAlreadyInstalled) s.downloadedBtn
-                            else "${s.vulgarDownloadBtn} (${vulgarSpec.sizeLabel})"
-                        )
+                        Button(
+                            onClick = { vm.downloadRecommendedModel(vulgarSpec, isAuto = false) },
+                            enabled = !vulgarAlreadyInstalled && state.downloadingModelId == null,
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (vulgarAlreadyInstalled) {
+                                    val sz = if (vulgarSpec.isLoraAdapter && state.vulgarLoraSizeLabel.isNotBlank()) " (${state.vulgarLoraSizeLabel} LoRA)" else ""
+                                    "${s.downloadedBtn}$sz"
+                                } else {
+                                    "${s.vulgarDownloadBtn} (${vulgarSpec.sizeLabel})"
+                                }
+                            )
+                        }
+                        if (vulgarSpec.isLoraAdapter && state.vulgarLoraInstalled) {
+                            IconButton(onClick = { vm.deleteVulgarLora() }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Delete LoRA",
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2978,7 +3005,7 @@ private fun ModelsTab(
                     pm.getPackageInfo(context.packageName, 0)
                 }
                 info.versionName?.takeIf { it.isNotBlank() }
-            }.getOrNull() ?: "1.7.2"
+            }.getOrNull() ?: "1.7.3"
         }
         Card(
             shape = RoundedCornerShape(12.dp),

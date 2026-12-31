@@ -799,4 +799,41 @@ class LanguageCatalogAndSecurityTest {
         )
         assertTrue(r3After.isReady)
     }
+
+    @Test
+    fun vulgarLoraSpecPreferredForTranslateGemma4bAndStandaloneFallbackOtherwise() {
+        assertTrue(LanguageCatalog.isTranslateGemma4bGguf("translategemma-4b-it.i1-Q6_K.gguf"))
+        assertTrue(LanguageCatalog.isTranslateGemma4bGguf("translategemma-4b-it.i1-Q4_K_M.gguf"))
+        assertTrue(!LanguageCatalog.isTranslateGemma4bGguf("translategemma-12b-it.i1-Q4_K_M.gguf"))
+        assertTrue(!LanguageCatalog.isTranslateGemma4bGguf("Hy-MT3-1.8B-Q4_K_M.gguf"))
+        assertTrue(!LanguageCatalog.isTranslateGemma4bGguf("translategemma-4b-it.litertlm"))
+        assertTrue(!LanguageCatalog.isTranslateGemma4bGguf("perfect-vulgar-translategemma-4b-lora-q8_0.gguf"))
+
+        val tg4b = app.offlinetranslator.engine.LocalGgufFile(
+            name = "translategemma-4b-it.i1-Q6_K.gguf",
+            path = "/models/translategemma-4b-it.i1-Q6_K.gguf",
+            sizeBytes = 3_190_000_000L,
+            profile = "translategemma",
+        )
+        val hymt = app.offlinetranslator.engine.LocalGgufFile(
+            name = "Hy-MT3-1.8B-Q4_K_M.gguf",
+            path = "/models/Hy-MT3-1.8B-Q4_K_M.gguf",
+            sizeBytes = 1_348_000_000L,
+            profile = "hymt3",
+        )
+
+        val prefWithTg4b = LanguageCatalog.preferredVulgarSpec(listOf(tg4b))
+        assertEquals(LanguageCatalog.vulgarLoraSpec.id, prefWithTg4b.id)
+        assertTrue(prefWithTg4b.isLoraAdapter)
+        assertTrue(prefWithTg4b.downloadUrl.startsWith("https://"))
+        assertEquals(70_248_320L, prefWithTg4b.sizeBytesEstimate)
+        assertEquals("07a279e5a5e1eb01dc41633e639a63383d67ef63de28e079f1f67b800918c048", prefWithTg4b.expectedSha256)
+
+        val prefWithHyMtOnly = LanguageCatalog.preferredVulgarSpec(listOf(hymt))
+        assertEquals(LanguageCatalog.vulgarModelSpec.id, prefWithHyMtOnly.id)
+        assertTrue(!prefWithHyMtOnly.isLoraAdapter)
+
+        assertEquals(LanguageCatalog.vulgarLoraSpec.id, LanguageCatalog.findModelSpecById(LanguageCatalog.vulgarLoraSpec.id)?.id)
+        assertEquals(LanguageCatalog.vulgarModelSpec.id, LanguageCatalog.findModelSpecById(LanguageCatalog.vulgarModelSpec.id)?.id)
+    }
 }

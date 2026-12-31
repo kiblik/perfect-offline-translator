@@ -7,6 +7,7 @@ import android.os.RemoteException
 import app.offlinetranslator.aidl.ITranslationCallback
 import app.offlinetranslator.aidl.ITranslationService
 import app.offlinetranslator.engine.AppRuntime
+import app.offlinetranslator.engine.LanguageCatalog
 import app.offlinetranslator.engine.OfflineDictionary
 import app.offlinetranslator.engine.PromptRequest
 import app.offlinetranslator.engine.StreamEvent
@@ -116,11 +117,17 @@ class OfflineTranslationService : Service() {
                     ?: installed.firstOrNull { it.isLiteRt }
                     ?: installed.firstOrNull()
                     ?: error("No offline model downloaded.")
+                val loraPath = if (
+                    AppRuntime.prefs(applicationContext).getBoolean("vulgar_mode_enabled", false) &&
+                    LanguageCatalog.isTranslateGemma4bGguf(picked.name)
+                ) {
+                    AppRuntime.modelManager.getInstalledVulgarLoraFile()?.absolutePath
+                } else null
                 val ok = AppRuntime.modelLoadMutex.withLock {
                     if (AppRuntime.inferenceEngine.currentLoadedPath != null) {
                         true
                     } else {
-                        AppRuntime.inferenceEngine.loadOnDeviceModel(picked.path, picked.profile)
+                        AppRuntime.inferenceEngine.loadOnDeviceModel(picked.path, picked.profile, loraPath)
                     }
                 }
                 if (!ok) error("Failed to load offline translation model.")

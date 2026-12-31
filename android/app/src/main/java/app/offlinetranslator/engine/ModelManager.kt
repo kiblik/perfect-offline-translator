@@ -9,9 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 data class LocalGgufFile(
@@ -32,6 +34,21 @@ data class LocalGgufFile(
 
 class ModelManager(private val context: Context) {
     val modelsDir: File = File(context.filesDir, "models").apply { mkdirs() }
+    val loraDir: File = File(context.filesDir, "lora_adapters").apply { mkdirs() }
+
+    fun getInstalledVulgarLoraFile(): File? {
+        val f = File(loraDir, LanguageCatalog.vulgarLoraSpec.filename)
+        return if (f.isFile && f.length() > 1_000_000L) f else null
+    }
+
+    fun isVulgarLoraInstalled(): Boolean = getInstalledVulgarLoraFile() != null
+
+    fun deleteVulgarLora(): Boolean {
+        val f = File(loraDir, LanguageCatalog.vulgarLoraSpec.filename)
+        val part = File(loraDir, "${LanguageCatalog.vulgarLoraSpec.filename}.part")
+        if (part.exists()) part.delete()
+        return if (f.exists()) f.delete() else false
+    }
 
     fun getDeviceTotalRamBytes(): Long {
         return try {
@@ -109,8 +126,9 @@ class ModelManager(private val context: Context) {
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         NetworkGuard.assertNetworkAllowed("GGUF model download (${spec.filename})")
-        val target = File(modelsDir, spec.filename)
-        val tmp = File(modelsDir, "${spec.filename}.part")
+        val destDir = if (spec.isLoraAdapter) loraDir else modelsDir
+        val target = File(destDir, spec.filename)
+        val tmp = File(destDir, "${spec.filename}.part")
 
         val existingBytes = if (tmp.exists()) tmp.length() else 0L
         val needed = (spec.sizeBytesEstimate - existingBytes).coerceAtLeast(0L) + 150_000_000L
@@ -185,6 +203,22 @@ class ModelManager(private val context: Context) {
                 error("Download paused.")
             }
             onProgress(downloaded, total)
+            if (spec.expectedSha256.isNotBlank()) {
+                val md = MessageDigest.getInstance("SHA-256")
+                FileInputStream(tmp).use { fis ->
+                    val hashBuf = ByteArray(128 * 1024)
+                    while (true) {
+                        val n = fis.read(hashBuf)
+                        if (n <= 0) break
+                        md.update(hashBuf, 0, n)
+                    }
+                }
+                val actualSha = md.digest().joinToString("") { "%02x".format(it) }
+                if (!actualSha.equals(spec.expectedSha256, ignoreCase = true)) {
+                    tmp.delete()
+                    error("SHA-256 integrity check failed for ${spec.filename} (got ${actualSha.take(12)}...).")
+                }
+            }
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) error("Failed to save downloaded GGUF file.")
             target

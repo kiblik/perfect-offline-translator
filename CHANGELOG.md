@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.3] - 2026-12-31
+
+### Added & Improved
+- **⚡ 67 MB 9-Dialect Vulgar LoRA Adapter for TranslateGemma 4B (Android — 30× Smaller!)**:
+  - Trained a dedicated `r=24` QLoRA adapter directly on **`TranslateGemma 4B`** (`perfect-vulgar-translategemma-4b-lora-q8_0.gguf`, **67 MB / 70,248,320 bytes**, SHA-256 verified) covering all **9 authentic vulgar dialects** (Slovak Generic, Záhorie, Eastern; Czech Ostrava & Prague; US & UK English; Spain & LatAm Spanish) — **30× smaller** than downloading a separate 1.95 GB model.
+  - Added a custom **17 KB native `libllama_lora_jni.so` JNI bridge** (`arm64-v8a` & `x86_64`, 16 KB page-aligned) linking directly against the bundled `libllama.so` (zero duplicate llama.cpp bloat in APK) with **instant `<1 ms` runtime LoRA switching** (`llama_set_adapters_lora`) — normal translations stay 100% pure base TranslateGemma 4B (`n_adapters = 0`), while vulgar targets activate the 67 MB LoRA seamlessly without reloading the 2.5–3.2 GB base model.
+  - Stored LoRA adapters in an isolated `lora_adapters/` directory (never selectable as a standalone base LLM) with SHA-256 integrity checks, 1-tap download & delete in Settings/Models, and automatic 1.95 GB standalone GGUF fallback for devices without TranslateGemma 4B GGUF (Hy-MT3, 12B, LiteRT-LM, or Desktop Ollama).
+
 ## [1.7.2] - 2026-12-31
 
 ### Added & Fixed

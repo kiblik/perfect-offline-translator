@@ -432,9 +432,13 @@ fun SettingsDialog(
 
                 HorizontalDivider(color = extras.cardBorder)
 
-                // 2.5) Optional 18+ Vulgar Mode (9 dialects: SK / Záhorie / Východ / CZ / EN / ES) — OFF by default
-                val vulgarSpec = LanguageCatalog.vulgarModelSpec
-                val hasVulgarModel = state.installedModels.any { it.name == vulgarSpec.filename }
+                // 2.5) Optional 18+ Vulgar Mode (9 dialects: ~48 MB LoRA on TranslateGemma 4B, or 1.95 GB fallback) — OFF by default
+                val vulgarSpec = LanguageCatalog.preferredVulgarSpec(state.installedModels)
+                val hasVulgarModel = if (vulgarSpec.isLoraAdapter) {
+                    state.vulgarLoraInstalled
+                } else {
+                    state.installedModels.any { it.name == vulgarSpec.filename }
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (state.vulgarModeEnabled) MaterialTheme.colorScheme.secondaryContainer else extras.subtleSurface,

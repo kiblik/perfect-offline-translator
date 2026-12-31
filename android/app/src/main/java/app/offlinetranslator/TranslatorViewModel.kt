@@ -199,8 +199,10 @@ data class TranslatorUiState(
     val showThemeOnboarding: Boolean = false,
     val networkLockdown: Boolean = false,
     val installedOcrLangs: Set<String> = emptySet(),
-    // Optional 18+ Vulgar Mode (SK / Ostrava / Praha) — OFF by default
+    // Optional 18+ Vulgar Mode (9 dialects) — OFF by default
     val vulgarModeEnabled: Boolean = false,
+    val vulgarLoraInstalled: Boolean = false,
+    val vulgarLoraSizeLabel: String = "",
     val pendingVulgarPrompt: PendingVulgarModelPrompt? = null,
     // 100% Offline Bluetooth Multi-Device Discussion Mode
     val btMeshState: BtMeshUiState = BtMeshUiState(),
@@ -367,14 +369,33 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 pendingVulgarPrompt = if (!enabled) null else it.pendingVulgarPrompt,
             )
         }
+        if (enabled && _ui.value.vulgarLoraInstalled && _ui.value.engineMode == EngineMode.ON_DEVICE_GGUF) {
+            viewModelScope.launch { ensureModelLoaded(targetFile = null, isExplicitSwitch = false) }
+        }
     }
 
     fun dismissVulgarPrompt() {
         _ui.update { it.copy(pendingVulgarPrompt = null) }
     }
 
+    fun downloadPreferredVulgarModel() {
+        val spec = LanguageCatalog.preferredVulgarSpec(_ui.value.installedModels)
+        downloadRecommendedModel(spec, isAuto = false)
+    }
+
+    fun deleteVulgarLora() {
+        modelManager.deleteVulgarLora()
+        refreshInstalledModels()
+        if (engine.currentAttachedLoraPath != null && _ui.value.activeModelPath != null) {
+            val active = _ui.value.installedModels.firstOrNull { it.path == _ui.value.activeModelPath }
+            if (active != null) {
+                viewModelScope.launch { ensureModelLoaded(targetFile = active, isExplicitSwitch = false) }
+            }
+        }
+    }
+
     fun confirmDownloadVulgarModel() {
-        val spec = _ui.value.pendingVulgarPrompt?.spec ?: LanguageCatalog.vulgarModelSpec
+        val spec = _ui.value.pendingVulgarPrompt?.spec ?: LanguageCatalog.preferredVulgarSpec(_ui.value.installedModels)
         _ui.update { it.copy(pendingVulgarPrompt = null) }
         downloadRecommendedModel(spec, isAuto = false)
     }
@@ -659,8 +680,20 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
         if (installed.isEmpty()) return@withLock false
 
         val file = targetFile ?: pickPreferredModel(installed) ?: return@withLock false
+        val desiredLoraPath = if (
+            (_ui.value.vulgarModeEnabled || LanguageCatalog.isVulgarCode(_ui.value.targetLang)) &&
+            LanguageCatalog.isTranslateGemma4bGguf(file.name)
+        ) {
+            modelManager.getInstalledVulgarLoraFile()?.absolutePath
+        } else {
+            null
+        }
 
-        if (engine.currentLoadedPath == file.path && _ui.value.activeModelPath == file.path) {
+        if (
+            engine.currentLoadedPath == file.path &&
+            _ui.value.activeModelPath == file.path &&
+            engine.currentAttachedLoraPath == desiredLoraPath
+        ) {
             if (isExplicitSwitch) {
                 prefs.edit().putString("user_explicit_model_path", file.path).apply()
             }
@@ -685,7 +718,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
         _ui.update { it.copy(isLoadingModel = true, errorMessage = null, statusLine = "Loading ${file.name}...") }
         return@withLock try {
-            val ok = engine.loadOnDeviceModel(file.path, file.profile)
+            val ok = engine.loadOnDeviceModel(file.path, file.profile, desiredLoraPath)
             if (ok) {
                 val ed = prefs.edit().putString("active_model_path", file.path)
                 if (isExplicitSwitch) {
@@ -741,6 +774,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         val installed = _ui.value.installedModels.firstOrNull { it.path == ds.completedPath }
                         val wasManual = !ds.isAuto
+                        val wasLora = ds.completedPath == modelManager.getInstalledVulgarLoraFile()?.absolutePath
                         DownloadBus.clearCompletionAndError()
                         if (installed != null) {
                             viewModelScope.launch {
@@ -748,6 +782,14 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                                     targetFile = if (wasManual) installed else null,
                                     isExplicitSwitch = wasManual,
                                 )
+                            }
+                        } else if (wasLora) {
+                            // Bind the newly downloaded ~48 MB LoRA adapter onto TranslateGemma 4B right away
+                            val tg4b = _ui.value.installedModels.firstOrNull { LanguageCatalog.isTranslateGemma4bGguf(it.name) }
+                            if (tg4b != null) {
+                                viewModelScope.launch {
+                                    ensureModelLoaded(targetFile = tg4b, isExplicitSwitch = false)
+                                }
                             }
                         }
                     } else if (ds.error != null) {
@@ -1045,10 +1087,13 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
         val isVulgarTarget = LanguageCatalog.isVulgarCode(cur.targetLang)
         if (isVulgarTarget && cur.engineMode == EngineMode.ON_DEVICE_GGUF && !skipVulgarModelPrompt) {
-            val hasVulgarModel = cur.installedModels.any { it.name == LanguageCatalog.vulgarModelSpec.filename }
-            if (!hasVulgarModel && cur.downloadingModelId == null) {
+            val hasLoraReady = cur.vulgarLoraInstalled &&
+                cur.installedModels.any { LanguageCatalog.isTranslateGemma4bGguf(it.name) }
+            val hasStandaloneVulgar = cur.installedModels.any { it.name == LanguageCatalog.vulgarModelSpec.filename }
+            if (!hasLoraReady && !hasStandaloneVulgar && cur.downloadingModelId == null) {
+                val recommendedVulgar = LanguageCatalog.preferredVulgarSpec(cur.installedModels)
                 _ui.update {
-                    it.copy(pendingVulgarPrompt = PendingVulgarModelPrompt(LanguageCatalog.vulgarModelSpec))
+                    it.copy(pendingVulgarPrompt = PendingVulgarModelPrompt(recommendedVulgar))
                 }
                 return
             }
@@ -1174,17 +1219,26 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
             if (cur.engineMode == EngineMode.ON_DEVICE_GGUF) {
                 val installedNow = _ui.value.installedModels
+                val loraFile = modelManager.getInstalledVulgarLoraFile()
+                val tg4bFile = installedNow.firstOrNull {
+                    it.path == _ui.value.activeModelPath && LanguageCatalog.isTranslateGemma4bGguf(it.name)
+                } ?: installedNow.firstOrNull { LanguageCatalog.isTranslateGemma4bGguf(it.name) }
                 val vulgarFile = installedNow.firstOrNull { it.name == LanguageCatalog.vulgarModelSpec.filename }
                     ?: installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
                 val activeFile = installedNow.firstOrNull { it.path == _ui.value.activeModelPath }
                 val desiredFile = when {
+                    isVulgarTarget && loraFile != null && tg4bFile != null -> tg4bFile
                     isVulgarTarget && vulgarFile != null -> vulgarFile
                     !isVulgarTarget && activeFile?.profile == "vulgar_sk_cz" -> pickPreferredModel(installedNow)
                     _ui.value.activeModelPath == null || engine.currentLoadedPath == null -> null
                     else -> activeFile
                 }
+                val needsLoraAttach = isVulgarTarget && loraFile != null &&
+                    desiredFile != null && LanguageCatalog.isTranslateGemma4bGguf(desiredFile.name) &&
+                    engine.currentAttachedLoraPath != loraFile.absolutePath
                 val needsLoad = engine.currentLoadedPath == null ||
                     _ui.value.activeModelPath == null ||
+                    needsLoraAttach ||
                     (desiredFile != null && engine.currentLoadedPath != desiredFile.path)
                 if (needsLoad) {
                     val loaded = ensureModelLoaded(targetFile = desiredFile, isExplicitSwitch = false)
@@ -1900,7 +1954,19 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshInstalledModels() {
         val list = modelManager.listInstalledModels()
-        _ui.update { it.copy(installedModels = list) }
+        val loraFile = modelManager.getInstalledVulgarLoraFile()
+        val loraLabel = if (loraFile != null) {
+            "%.1f MB".format(loraFile.length() / (1024.0 * 1024.0))
+        } else {
+            ""
+        }
+        _ui.update {
+            it.copy(
+                installedModels = list,
+                vulgarLoraInstalled = loraFile != null,
+                vulgarLoraSizeLabel = loraLabel,
+            )
+        }
     }
 
     fun switchToModel(file: LocalGgufFile) {
@@ -2987,10 +3053,19 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 if (cur.engineMode == EngineMode.ON_DEVICE_GGUF) {
                     val installedNow = _ui.value.installedModels
+                    val loraFile = modelManager.getInstalledVulgarLoraFile()
+                    val tg4bFile = installedNow.firstOrNull { LanguageCatalog.isTranslateGemma4bGguf(it.name) }
                     val vulgarFile = installedNow.firstOrNull { it.name == LanguageCatalog.vulgarModelSpec.filename }
                         ?: installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
-                    val desired = if (isVulgarTarget && vulgarFile != null) vulgarFile else null
-                    if (engine.currentLoadedPath == null || (desired != null && engine.currentLoadedPath != desired.path)) {
+                    val desired = when {
+                        isVulgarTarget && loraFile != null && tg4bFile != null -> tg4bFile
+                        isVulgarTarget && vulgarFile != null -> vulgarFile
+                        else -> null
+                    }
+                    val needsLoraAttach = isVulgarTarget && loraFile != null &&
+                        desired != null && LanguageCatalog.isTranslateGemma4bGguf(desired.name) &&
+                        engine.currentAttachedLoraPath != loraFile.absolutePath
+                    if (engine.currentLoadedPath == null || needsLoraAttach || (desired != null && engine.currentLoadedPath != desired.path)) {
                         ensureModelLoaded(targetFile = desired, isExplicitSwitch = false)
                     }
                 }

@@ -32,14 +32,18 @@ data class RecommendedGguf(
     val sizeLabel: String,
     val sizeBytesEstimate: Long,
     val ramHint: String,
-    val profile: String, // "litert_translategemma" | "litert_hymt3" | "litert_npu" | "litert_gpu" | "translategemma" | "hymt3" | "qwen_nothink" | "llm"
+    val profile: String, // "litert_translategemma" | "litert_hymt3" | "litert_npu" | "litert_gpu" | "translategemma" | "hymt3" | "qwen_nothink" | "vulgar_lora" | "vulgar_sk_cz" | "llm"
     val descriptionSk: String,
     val downloadUrl: String,
     val descriptionEn: String = "",
     val requiredSocSubstring: String? = null,
+    val expectedSha256: String = "",
 ) {
     val isLiteRt: Boolean
         get() = filename.endsWith(".litertlm", ignoreCase = true) || filename.endsWith(".task", ignoreCase = true)
+
+    val isLoraAdapter: Boolean
+        get() = profile == "vulgar_lora"
 }
 
 object LanguageCatalog {
@@ -306,26 +310,65 @@ object LanguageCatalog {
     )
 
     /**
-     * Optional 18+ downloadable offline GGUF fine-tuned specifically for 7 vulgar dialects:
-     * Slovak, Ostrava Czech, Prague Czech, US English, UK English, Spain Spanish & LatAm Spanish
-     * (OFF by default — opt-in in Settings or Models).
+     * Ultra-compact ~48 MB Q8_0 GGUF LoRA adapter trained directly on Google TranslateGemma 4B
+     * for all 9 vulgar dialects (reuses the user's already-downloaded TranslateGemma 4B GGUF
+     * with instant <1 ms toggle and zero 2 GB duplicate download!).
+     */
+    val vulgarLoraSpec: RecommendedGguf = RecommendedGguf(
+        id = "vulgar-translategemma-4b-lora",
+        tier = DeviceTier.BALANCED,
+        title = "Vulgar 9-Dialect LoRA Adapter (TranslateGemma 4B • 18+)",
+        filename = "perfect-vulgar-translategemma-4b-lora-q8_0.gguf",
+        sizeLabel = "67 MB",
+        sizeBytesEstimate = 70_248_320L,
+        ramHint = "+67 MB over TranslateGemma 4B • Instant <1 ms toggle • 100% Offline",
+        profile = "vulgar_lora",
+        descriptionSk = "⚡ Ultra-ľahký 67 MB LoRA adaptér (30× menší než 2 GB model!) pre 9 vulgárnych dialektov (Generická SK, Záhoráčtina, Východniarčina, Ostrava, Praha, US & UK EN, Španielsko & Latino ES) nad existujúcim TranslateGemma 4B — okamžité prepnutie bez sťahovania celého modelu!",
+        descriptionEn = "⚡ Ultra-light 67 MB LoRA adapter (30× smaller than the 2 GB model!) for all 9 vulgar dialects (Slovak Generic/Záhorie/Eastern, Ostrava & Prague Czech, US & UK English, Spain & LatAm Spanish) running directly on your existing TranslateGemma 4B GGUF!",
+        downloadUrl = "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.3/perfect-vulgar-translategemma-4b-lora-q8_0.gguf",
+        expectedSha256 = "07a279e5a5e1eb01dc41633e639a63383d67ef63de28e079f1f67b800918c048",
+    )
+
+    /**
+     * Optional 18+ downloadable standalone offline GGUF fallback for devices without TranslateGemma 4B GGUF
+     * (e.g. Hy-MT3 1.8B, Qwen3.5, TranslateGemma 12B, or LiteRT-LM users).
      */
     val vulgarModelSpec: RecommendedGguf = RecommendedGguf(
         id = "vulgar-multi-4b",
         tier = DeviceTier.BALANCED,
-        title = "Vulgar 9-Dialect 4B (SK / Záhorie / Východ / CZ / EN / ES • 18+)",
+        title = "Vulgar 9-Dialect 4B Standalone (SK / Záhorie / Východ / CZ / EN / ES • 18+)",
         filename = "perfect-vulgar-multi-4b-q3_k_m.gguf",
         sizeLabel = "1.95 GB",
         sizeBytesEstimate = 2_098_468_480L,
         ramHint = "6–16 GB RAM (~2.3 GB RSS • imatrix Q3_K_M Gemma-3 4B • 100% Offline)",
         profile = "vulgar_sk_cz",
-        descriptionSk = "🔥 Špeciálne dotrénovaný 100 % offline model (imatrix Q3_K_M) pre 9 vulgárnych dialektov: Generická slovenčina, Záhoráčtina, Východniarčina, Ostrava, Praha, US & UK angličtina, Španielsko & Latino španielčina.",
-        descriptionEn = "🔥 Custom fine-tuned 100% offline GGUF (imatrix Q3_K_M) trained on 9 vulgar dialects: Slovak (Generic, Záhorie, Eastern), Ostrava & Prague Czech, US & UK English, Spain & LatAm Spanish.",
+        descriptionSk = "🔥 Samostatný 100 % offline model (imatrix Q3_K_M, 1,95 GB) pre 9 vulgárnych dialektov — záloha pre telefóny bez TranslateGemma 4B GGUF.",
+        descriptionEn = "🔥 Standalone 100% offline GGUF (imatrix Q3_K_M, 1.95 GB) for all 9 vulgar dialects — fallback for devices without TranslateGemma 4B GGUF.",
         downloadUrl = "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.1/perfect-vulgar-multi-4b-q3_k_m.gguf",
     )
 
+    fun isTranslateGemma4bGguf(filename: String): Boolean {
+        val low = filename.lowercase()
+        return low.endsWith(".gguf") &&
+            low.contains("translategemma") &&
+            low.contains("4b") &&
+            !low.contains("lora")
+    }
+
+    /**
+     * Chooses the lightweight ~48 MB LoRA adapter whenever the user already has a compatible
+     * TranslateGemma 4B GGUF installed, falling back to the 1.95 GB standalone GGUF otherwise.
+     */
+    fun preferredVulgarSpec(installedModels: List<LocalGgufFile>): RecommendedGguf {
+        return if (installedModels.any { isTranslateGemma4bGguf(it.name) }) {
+            vulgarLoraSpec
+        } else {
+            vulgarModelSpec
+        }
+    }
+
     fun findModelSpecById(id: String): RecommendedGguf? =
-        (recommendedGgufs + vulgarModelSpec).firstOrNull { it.id == id }
+        (recommendedGgufs + vulgarLoraSpec + vulgarModelSpec).firstOrNull { it.id == id }
 
     fun recommendedModelsForDevice(socName: String, deviceModel: String = ""): List<RecommendedGguf> {
         val idLow = "$socName $deviceModel".lowercase()

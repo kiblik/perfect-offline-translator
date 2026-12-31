@@ -68,6 +68,12 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
     private var isLlamaLoaded: Boolean = false
 
     @Volatile
+    private var llamaLoraHandle: Long = 0L
+
+    @Volatile
+    private var attachedLoraPath: String? = null
+
+    @Volatile
     private var lastGgufThreads: Int = 4
 
     @Volatile
@@ -96,6 +102,8 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
         private set
 
     val currentLoadedPath: String? get() = loadedModelPath
+    val currentAttachedLoraPath: String? get() = attachedLoraPath
+    val isUsingLoraEngine: Boolean get() = llamaLoraHandle != 0L
 
     private fun isLiteRtPath(path: String): Boolean =
         path.endsWith(".litertlm", ignoreCase = true) || path.endsWith(".task", ignoreCase = true)
@@ -111,6 +119,14 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
         } catch (_: Throwable) {
         }
         liteRtEngine = null
+        if (llamaLoraHandle != 0L) {
+            try {
+                LlamaLoraBridge.nativeFreeModel(llamaLoraHandle)
+            } catch (_: Throwable) {
+            }
+            llamaLoraHandle = 0L
+            attachedLoraPath = null
+        }
         if (isLlamaLoaded) {
             try {
                 LlamaBridge.shutdown()
@@ -124,13 +140,50 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
         loadedModelPath = null
     }
 
-    suspend fun loadOnDeviceModel(modelPath: String, profile: String): Boolean =
+    suspend fun loadOnDeviceModel(
+        modelPath: String,
+        profile: String,
+        loraPath: String? = null,
+    ): Boolean =
         withContext(Dispatchers.IO) {
-            if (loadedModelPath == modelPath) return@withContext true
+            val validLoraPath = loraPath?.takeIf {
+                it.isNotBlank() &&
+                    File(it).isFile &&
+                    LanguageCatalog.isTranslateGemma4bGguf(File(modelPath).name)
+            }
+            if (loadedModelPath == modelPath) {
+                if (validLoraPath == null && llamaLoraHandle == 0L) return@withContext true
+                if (validLoraPath != null && llamaLoraHandle != 0L && attachedLoraPath == validLoraPath) {
+                    return@withContext true
+                }
+            }
             generationSeq.incrementAndGet()
             cancelGeneration()
             synchronized(nativeLock) {
-                if (loadedModelPath == modelPath) return@synchronized true
+                // Fast in-place LoRA attach/detach when LlamaLoraBridge already owns this base model
+                if (loadedModelPath == modelPath && llamaLoraHandle != 0L) {
+                    if (validLoraPath != null) {
+                        if (attachedLoraPath == validLoraPath) return@synchronized true
+                        val okLora = LlamaLoraBridge.nativeLoadLora(llamaLoraHandle, validLoraPath)
+                        if (okLora) {
+                            attachedLoraPath = validLoraPath
+                            activeBackendLabel = "CPU NEON + LoRA (${lastGgufThreads}T)"
+                            return@synchronized true
+                        }
+                        Log.w(TAG, "In-place LoRA attach failed: ${LlamaLoraBridge.nativeGetLastError()}")
+                        return@synchronized false
+                    } else {
+                        if (attachedLoraPath != null) {
+                            LlamaLoraBridge.nativeUnloadLora(llamaLoraHandle)
+                            attachedLoraPath = null
+                            activeBackendLabel = "CPU NEON (${lastGgufThreads}T)"
+                        }
+                        return@synchronized true
+                    }
+                }
+                if (loadedModelPath == modelPath && validLoraPath == null && llamaLoraHandle == 0L) {
+                    return@synchronized true
+                }
                 try {
                     unloadCurrentLocked()
                     val cores = Runtime.getRuntime().availableProcessors()
@@ -140,6 +193,29 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
 
                     if (isLiteRtPath(modelPath)) {
                         return@synchronized loadLiteRtLocked(modelPath, profile, perfThreads)
+                    }
+
+                    // Prefer thin llama.cpp LoRA JNI engine whenever a compatible TranslateGemma 4B GGUF
+                    // has a ~48 MB LoRA adapter installed: unlocks instant (<1 ms) toggle between pure
+                    // base translation (n_adapters=0) and 9-dialect Vulgar Mode (scale=1.0) with zero reload!
+                    if (validLoraPath != null && LlamaLoraBridge.ensureLoaded(appContext?.applicationInfo?.nativeLibraryDir)) {
+                        val handle = LlamaLoraBridge.nativeInitModel(modelPath, 2048, 256, perfThreads)
+                        if (handle != 0L) {
+                            val okLora = LlamaLoraBridge.nativeLoadLora(handle, validLoraPath)
+                            if (okLora) {
+                                llamaLoraHandle = handle
+                                attachedLoraPath = validLoraPath
+                                loadedModelPath = modelPath
+                                loadedProfile = profile
+                                activeBackendLabel = "CPU NEON + LoRA (${perfThreads}T)"
+                                Log.i(TAG, "Loaded ${File(modelPath).name} with runtime LoRA ${File(validLoraPath).name}")
+                                return@synchronized true
+                            }
+                            Log.w(TAG, "LoRA load failed (${LlamaLoraBridge.nativeGetLastError()}); falling back to standard GGUF engine")
+                            LlamaLoraBridge.nativeFreeModel(handle)
+                        } else {
+                            Log.w(TAG, "LlamaLoraBridge init failed (${LlamaLoraBridge.nativeGetLastError()}); falling back to Llamatik")
+                        }
                     }
 
                     // Tune llama.cpp for Android RAM budget & big/prime ARMv8/v9 performance cores:
@@ -251,6 +327,12 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
         } catch (_: Throwable) {
         }
         try {
+            if (llamaLoraHandle != 0L) {
+                LlamaLoraBridge.nativeCancel(llamaLoraHandle)
+            }
+        } catch (_: Throwable) {
+        }
+        try {
             if (isLlamaLoaded) {
                 LlamaBridge.nativeCancelGenerate()
             }
@@ -293,6 +375,12 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
                 val lrt = liteRtEngine
                 if (lrt != null) {
                     streamViaLiteRtLocked(lrt, promptReq, cancelled, ::trySend, ::close)
+                    return@synchronized
+                }
+
+                val loraH = llamaLoraHandle
+                if (loraH != 0L) {
+                    streamViaLlamaLoraLocked(loraH, promptReq, cancelled, ::trySend, ::close)
                     return@synchronized
                 }
 
@@ -397,6 +485,101 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
             cancelGeneration()
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun streamViaLlamaLoraLocked(
+        handle: Long,
+        promptReq: PromptRequest,
+        cancelled: AtomicBoolean,
+        emitEvent: (StreamEvent) -> Any,
+        finishChannel: () -> Boolean,
+    ) {
+        val startedAt = System.currentTimeMillis()
+        val isVulgarReq = LanguageCatalog.isVulgarCode(promptReq.targetLang.code)
+        val wantLora = isVulgarReq && attachedLoraPath != null
+        val acc = StringBuilder()
+        var tokenCount = 0
+        var errorMsg: String? = null
+
+        try {
+            if (!LlamaLoraBridge.nativeApplyLora(handle, wantLora, 1.0f)) {
+                val err = LlamaLoraBridge.nativeGetLastError().ifBlank { "Failed to configure LoRA adapter." }
+                emitEvent(StreamEvent.Error(err))
+                return
+            }
+            activeBackendLabel = if (wantLora) {
+                "CPU NEON + LoRA 🔥 (${lastGgufThreads}T)"
+            } else {
+                "CPU NEON (${lastGgufThreads}T)"
+            }
+
+            val prompt = if (wantLora) {
+                PromptBuilder.buildVulgarPrompt(promptReq, dedicatedVulgarModel = true)
+            } else {
+                PromptBuilder.buildOnDevicePrompt(promptReq, loadedProfile)
+            }
+
+            val wordCount = promptReq.text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+            val targetMaxTokens = when {
+                promptReq.text.length <= 40 && wordCount <= 3 -> 96
+                promptReq.text.length <= 160 -> 256
+                else -> 768
+            }
+            val targetTemp = if (wantLora) 0.30f else 0.05f
+            val targetTopP = if (wantLora) 0.90f else 0.95f
+            val targetRepeatPenalty = if (wantLora) 1.06f else 1.0f
+
+            val cb = object : LlamaLoraBridge.StreamCallback {
+                override fun onDeltaBytes(bytes: ByteArray) {
+                    if (!cancelled.get() && bytes.isNotEmpty()) {
+                        val delta = String(bytes, Charsets.UTF_8)
+                        if (delta.isNotEmpty()) {
+                            tokenCount++
+                            acc.append(delta)
+                            emitEvent(StreamEvent.Token(delta))
+                        }
+                    }
+                }
+
+                override fun onError(message: String) {
+                    errorMsg = message
+                }
+            }
+
+            val rc = LlamaLoraBridge.nativeGenerateStream(
+                handle = handle,
+                promptUtf8 = prompt.toByteArray(Charsets.UTF_8),
+                maxTokens = targetMaxTokens,
+                temp = targetTemp,
+                topP = targetTopP,
+                topK = 64,
+                repeatPenalty = targetRepeatPenalty,
+                callback = cb,
+            )
+
+            if (!cancelled.get()) {
+                when {
+                    rc == 0 -> {
+                        val dur = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+                        val tps = (tokenCount * 1000.0) / dur
+                        val cleaned = PromptBuilder.cleanOutput(acc.toString())
+                        emitEvent(StreamEvent.Done(cleaned, dur, tps))
+                    }
+                    rc == 1 -> Unit // cancelled cleanly
+                    else -> {
+                        val msg = errorMsg?.ifBlank { null }
+                            ?: LlamaLoraBridge.nativeGetLastError().ifBlank { "On-device LoRA inference error ($rc)." }
+                        emitEvent(StreamEvent.Error(msg))
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            if (!cancelled.get()) {
+                emitEvent(StreamEvent.Error(t.message ?: "On-device LoRA engine error."))
+            }
+        } finally {
+            finishChannel()
+        }
+    }
 
     private fun buildHyMtLiteRtUserPrompt(req: PromptRequest): String {
         val sb = StringBuilder()
@@ -589,6 +772,28 @@ class LocalInferenceEngine(private val appContext: Context? = null) {
                         activeLiteRtConversation = null
                     }
                 }
+            }
+            val loraH = llamaLoraHandle
+            if (loraH != 0L) {
+                LlamaLoraBridge.nativeApplyLora(loraH, false, 0.0f)
+                val acc = StringBuilder()
+                val cb = object : LlamaLoraBridge.StreamCallback {
+                    override fun onDeltaBytes(bytes: ByteArray) {
+                        if (bytes.isNotEmpty()) acc.append(String(bytes, Charsets.UTF_8))
+                    }
+                    override fun onError(message: String) {}
+                }
+                LlamaLoraBridge.nativeGenerateStream(
+                    handle = loraH,
+                    promptUtf8 = prompt.toByteArray(Charsets.UTF_8),
+                    maxTokens = 768,
+                    temp = 0.05f,
+                    topP = 0.95f,
+                    topK = 64,
+                    repeatPenalty = 1.0f,
+                    callback = cb,
+                )
+                return@withContext PromptBuilder.cleanOutput(acc.toString())
             }
             lastGgufStreamClean = false
             lastGgufPrompt = ""
