@@ -1022,7 +1022,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
         val isVulgarTarget = LanguageCatalog.isVulgarCode(cur.targetLang)
         if (isVulgarTarget && cur.engineMode == EngineMode.ON_DEVICE_GGUF && !skipVulgarModelPrompt) {
-            val hasVulgarModel = cur.installedModels.any { it.profile == "vulgar_sk_cz" }
+            val hasVulgarModel = cur.installedModels.any { it.name == LanguageCatalog.vulgarModelSpec.filename }
             if (!hasVulgarModel && cur.downloadingModelId == null) {
                 _ui.update {
                     it.copy(pendingVulgarPrompt = PendingVulgarModelPrompt(LanguageCatalog.vulgarModelSpec))
@@ -1151,7 +1151,8 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
             if (cur.engineMode == EngineMode.ON_DEVICE_GGUF) {
                 val installedNow = _ui.value.installedModels
-                val vulgarFile = installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
+                val vulgarFile = installedNow.firstOrNull { it.name == LanguageCatalog.vulgarModelSpec.filename }
+                    ?: installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
                 val activeFile = installedNow.firstOrNull { it.path == _ui.value.activeModelPath }
                 val desiredFile = when {
                     isVulgarTarget && vulgarFile != null -> vulgarFile
@@ -2760,7 +2761,8 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 if (cur.engineMode == EngineMode.ON_DEVICE_GGUF) {
                     val installedNow = _ui.value.installedModels
-                    val vulgarFile = installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
+                    val vulgarFile = installedNow.firstOrNull { it.name == LanguageCatalog.vulgarModelSpec.filename }
+                        ?: installedNow.firstOrNull { it.profile == "vulgar_sk_cz" }
                     val desired = if (isVulgarTarget && vulgarFile != null) vulgarFile else null
                     if (engine.currentLoadedPath == null || (desired != null && engine.currentLoadedPath != desired.path)) {
                         ensureModelLoaded(targetFile = desired, isExplicitSwitch = false)

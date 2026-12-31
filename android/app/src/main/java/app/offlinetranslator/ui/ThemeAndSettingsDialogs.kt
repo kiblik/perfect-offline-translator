@@ -413,9 +413,9 @@ fun SettingsDialog(
 
                 HorizontalDivider(color = extras.cardBorder)
 
-                // 2.5) Optional 18+ Vulgar Mode (SK / Ostrava / Praha) — OFF by default
+                // 2.5) Optional 18+ Vulgar Mode (9 dialects: SK / Záhorie / Východ / CZ / EN / ES) — OFF by default
                 val vulgarSpec = LanguageCatalog.vulgarModelSpec
-                val hasVulgarModel = state.installedModels.any { it.profile == "vulgar_sk_cz" }
+                val hasVulgarModel = state.installedModels.any { it.name == vulgarSpec.filename }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (state.vulgarModeEnabled) MaterialTheme.colorScheme.secondaryContainer else extras.subtleSurface,

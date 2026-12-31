@@ -1,0 +1,452 @@
+[
+  {
+    "source": "My manager scheduled a mandatory brainstorming call at five thirty on Friday afternoon.",
+    "vulgar_sk_zahorie": "Henten mój zajebaný manažér nám naplánoval povinný brainstormingový hovor na pol šiestu v pátek poobede, šak mu načisto jebe, do riti!",
+    "vulgar_sk_vychod": "Moj zajebani manažer nam naplanoval povinni brainstormingovi hovor na pol šestu v pjatok poobedze, ta tot šaleni chuj ňema domov, do piči?!"
+  },
+  {
+    "source": "The accounting department rejected my travel expense report because one lunch receipt was slightly faded.",
+    "vulgar_sk_zahorie": "Na tej zkurvenej učtárni mi zamietli celý cesťák iba kvôli tomu, že jeden bloček za obed bél trochu vyblednutý, šak to je kokotina, no ňe?",
+    "vulgar_sk_vychod": "Učtovňe odzeleňe mi zamietlo cali cescak ľem kvoli tomu, že jeden bloček za obed bul trochu vyblednuti, ta skurvene byrokrati, do piči!"
+  },
+  {
+    "source": "Our new open-plan office layout makes it impossible to concentrate when three people shout on speakerphone.",
+    "vulgar_sk_zahorie": "V tejto našej novej otvorenej kancelárii sa vôbec ňedá sústredit, keď traja kokoti naraz revú do hlasného odposluchu, šak včul sa tuto ňedá robít, do piče!",
+    "vulgar_sk_vychod": "V našej novej otvorenej kancelarii še ňeda vobec sustredzic, kedz traja chuje naraz vrieskaju do hlasneho odposluchu, kurva, ta to je zajebani blazinec, do piči!"
+  },
+  {
+    "source": "I spent two entire weeks building that quarterly presentation, and the executives skipped straight to the last slide.",
+    "vulgar_sk_zahorie": "Dva celé zkurvené týždne sem skladal tú kvartálnu prezentáciu a hentí šéfovia preskočili rovno na posledný slajd, ty kokot, šak robota na piču!",
+    "vulgar_sk_vychod": "Dva cale zajebane tizdňe som robil tu kvartalnu prezentaciu a tote skurvene riaditelia preskočili rovno na posledni slajd, ta na chuja cala moja praca, do piči!"
+  },
+  {
+    "source": "Human resources promised us a generous annual bonus, then handed out branded water bottles instead.",
+    "vulgar_sk_zahorie": "Henté baby z personálneho nám slubovali štedré ročné odmeny a fčil nám namiesto teho rozdali flaše na vodu s logom firmy, šak taký ojeb, do riti!",
+    "vulgar_sk_vychod": "Personalne nam slubilo štedri ročni bonus a potom nam namiesto peňeži rozdali dajake flaše na vodu z logom, ta skurveni ojeb, chujovina, do piči!"
+  },
+  {
+    "source": "My coworker takes credit for my ideas in every meeting while barely finishing half of his own tasks.",
+    "vulgar_sk_zahorie": "Henten mój zajebaný kolega si na každej porade pripisuje zásluhy za moje nápady, aj keď sotva dorobí polovicu vlastnej roboty, šak chuj jeden, ňe?",
+    "vulgar_sk_vychod": "Tot moj kolega sebe na každej poradze berie zasluhi za moje napadi, aj kedz ledva dokonči polovicu svojich uloh, ta skurveni priživňik, do piči!"
+  },
+  {
+    "source": "The company printer refuses to scan a simple black-and-white page because the cyan ink cartridge is empty.",
+    "vulgar_sk_zahorie": "Tá zkurvená firemná tlačiareň ňechce naskenovat ani obyčajnú čiernobielu stranu, lebo jej včul došiel azúrový atrament, šak gdo takú pičovinu vymyslél, do piče?!",
+    "vulgar_sk_vychod": "Firemna tlacareň ňechce naskenovac ani običajnu čiernobielu stranu, bo je prazdna azurova kazeta z atramentom, ta to je zajebana kokotina na šrot, do piči!"
+  },
+  {
+    "source": "My laptop decided to install a giant operating system update ten minutes before my client demo.",
+    "vulgar_sk_zahorie": "Ten mój rozjebaný notebook sa zrovna rozhodél inštalovat obrovskú aktualizáciu systému desat minút pred ukážkú pre klienta, ty kokot, fčil sem v piči!",
+    "vulgar_sk_vychod": "Moj laptop še zrovna rozhodol inštalovac barz velku aktualizaciu systemu dzesac minut pred ukažku pre klienta, kurva, ta tot skurveni šrot ma furt ojebe, do rici!"
+  },
+  {
+    "source": "I had to reset my password four times because the website claimed my new password matched an old one.",
+    "vulgar_sk_zahorie": "Štyrikrát sem musél resetovat heslo, do riti, lebo hentá zkurvená stránka furt tvrdila, že nové heslo je rovnaké jak staré, šak ma z teho jebne!",
+    "vulgar_sk_vychod": "Štyri razi som musel resetovac heslo, bo tota zajebana stranka furt tvrdzila, že moje nove heslo je rovnake jak stare, ta do piči z taku pičovinu!"
+  },
+  {
+    "source": "Our office Wi-Fi drops out every twenty minutes, right in the middle of uploading large project files.",
+    "vulgar_sk_zahorie": "Tá naša zkurvená firemná wifi vypadává každých dvacet minút, presne uprostred nahrávaní velkých projektových súborov, šak na piču taký internet, ňe?",
+    "vulgar_sk_vychod": "Naša firemna wifi vypadava každich dvadsac minut rovno v strede nahravaňa velkich projektovich suborov, kurva, ta ňeda še tu robic jak človek, do piči!"
+  },
+  {
+    "source": "The smart thermostat disconnected from the app overnight and turned the entire living room into a sauna.",
+    "vulgar_sk_zahorie": "Henten chytrý termostat sa cez noc odpojil od aplikácie a urobil z celej obývačky zkurvenú saunu, ty kokot, šak tam sa ňedá ani dýchat, do piče!",
+    "vulgar_sk_vychod": "Tot mudri termostat še cez noc odpojil od aplikacie a spravil z calej obyvački skurvenu saunu, ta v chiži bulo horuco jak v pekle, do rici!"
+  },
+  {
+    "source": "Two-factor authentication locked me out of my own account after the verification text arrived thirty minutes late.",
+    "vulgar_sk_zahorie": "Hento zkurvené dvojfaktorové overení ma vymklo z vlastného účtu, lebo overovacia esemeska dóšla o tridsat minút neskór, šak čistá kokotina, do riti!",
+    "vulgar_sk_vychod": "Dvojfaktorove overeňe ma vymklo z vlastneho učtu, bo overovaca esemeska prišla o tridsac minut neskor, ta taka skurvena bezpečnosť je ľem na chuja, do piči!"
+  },
+  {
+    "source": "The budget airline charged me sixty extra dollars at the boarding gate because my backpack was slightly too thick.",
+    "vulgar_sk_zahorie": "Hentá nízkonákladovka mi pri bráne naúčtovala šesťdesiat dolárov navyše iba preto, že mój ruksak bél o chlp hrubší, šak zlodeji zajebaní, no ňe?",
+    "vulgar_sk_vychod": "Tota nizkonakladova aerolinka mi pri braňe zaučtovala šescdzesac dolarov navyše, bo moj batoh bul o trošku hrubši, ta skurvene zlodeji, barz drahi ojeb, do piči!"
+  },
+  {
+    "source": "We stood packed like sardines on the morning commuter train while the air conditioning blew warm air.",
+    "vulgar_sk_zahorie": "Ráno zme v prímestskom vlaku stáli natlačení jak sardinky a tá rozjebaná klíma na nás fúkala teplý vzduch, do piče, šak na odpadnutí!",
+    "vulgar_sk_vychod": "V rannim primestskim vlaku sme stali natlačene jak sardinki a skurvena klima na nas fukala cepli vzduch, kurva, ta še tam ňedalo ani dichac, do rici!"
+  },
+  {
+    "source": "Our connecting flight was canceled at midnight, and the airline offered us a twelve-dollar meal voucher.",
+    "vulgar_sk_zahorie": "Náš nadväzujúci let zrušili o polnoci a hentá zajebaná letecká spoločnosť nám ponúkla poukážku na jedlo za dvanást dolárov, ty kokot, šak za to ňekúpíš ani rožok, do riti!",
+    "vulgar_sk_vychod": "Naš nadvazujuci let zrušili o polnoci a aerolinka nam ponukla dvanacdolarovi kupon na jedlo, ta za to sebe človek ňekupi ani vodu, skurvene chuje, do piči!"
+  },
+  {
+    "source": "The airport baggage carousel stopped moving for forty minutes before anyone admitted our suitcases stayed in Frankfurt.",
+    "vulgar_sk_zahorie": "Na letisku stál ten zkurvený pás na batožinu štyricat minút, než ňegdo konečne priznal, že naše kufre zostali vo Frankfurte, šak banda chujov, do piče!",
+    "vulgar_sk_vychod": "Na letisku še pas z batožinu zastavil na štyridzac minut, kym dachto konečne priznal, že naše kufri zostali vo Frankfurce, ta skurvene neschopne chuje, do piči!"
+  },
+  {
+    "source": "The taxi driver took the longest scenic route through downtown traffic and still expected a huge tip.",
+    "vulgar_sk_zahorie": "Henten zajebaný taxikár ma vzal najdlhšú vyhliadkovú trasú cez zápchu v centre a ešče čakal velký tringelt, ty kokot, šak na piču taký šofér!",
+    "vulgar_sk_vychod": "Taxikar šol najdlhšu vyhliadkovu trasu cez zapchu v centre a ešči čakal barz velki tringelt, ta tot skurveni chuj ma chcel ojebac o peňeži, do piči!"
+  },
+  {
+    "source": "My bus drove right past the stop while I was waving frantically in the pouring rain.",
+    "vulgar_sk_zahorie": "Mój zkurvený autobus prefrčal rovno okolo zastávky, zatial čo sem jak chuj mával v lejaku, šak ten šofér ma určite vidél, do riti!",
+    "vulgar_sk_vychod": "Moj autobus prešol rovno okolo zastavki, kedz som jak šaleni maval v hustim daždzu, ta tot skurveni šofer ma musel vidzec a aj tak ucekol, do piči!"
+  },
+  {
+    "source": "The weather forecast promised sunny skies all weekend, yet a thunderstorm ruined our backyard barbecue in ten minutes.",
+    "vulgar_sk_zahorie": "Predpoveď počasí slubovala slnečno celý víkend, ale zkurvená búrka nám za desat minút rozjebala celú grilovačku na záhrade, šak na piču rosničkári, no ňe?",
+    "vulgar_sk_vychod": "Predpovedz počasa slubovala slnečno cali vikend, ľemže burka nam za dzesac minut rozjebala calu grilovačku na zahradze, kurva, ta ňeznaju ňič predpovedac, do rici!"
+  },
+  {
+    "source": "It is only the beginning of July and the humidity already feels like breathing hot soup.",
+    "vulgar_sk_zahorie": "Šak je fčil iba začiatok júla a vonku je taká zkurvená vlhkosť, že človek dýchá jak horúcu polévku, do piče, jak prežijeme august?",
+    "vulgar_sk_vychod": "Je ľem začiatok jula a vonku je taka barz velka vlhkosc, že ma človek pocit, jak kebi dichal horucu polifku, kurva, ta še tu uvarime jak chuje, do piči!"
+  },
+  {
+    "source": "Heavy freezing rain turned every sidewalk into an ice rink, and nobody bothered to spread salt.",
+    "vulgar_sk_zahorie": "Hustý mrznúci dážď urobil z každého chodníka klzisko a nigdo sa ani ňeobťažoval nasypat sol, šak sa tuto každý rozjebe na lade, do riti!",
+    "vulgar_sk_vychod": "Husti mrznuci daždz spravil z každeho chodnika klzisko a ňichto še ani ňeobťažoval posypac soľu, ta ňeda še ani isc po ulici bez toho, žebi še človek ňezjebal, do piči!"
+  },
+  {
+    "source": "Spring allergies hit me so hard this morning that I went through an entire box of tissues before noon.",
+    "vulgar_sk_zahorie": "Jarné alergie ma dneská ráno tak zkurvene chytili, že sem spotreboval celú škatulu vreckoviek ešče pred obedom, ty kokot, šak z nosa mi tečie jak z kohútika!",
+    "vulgar_sk_vychod": "Jarne alergie ma dneska rano tak barz drbli, že som spotreboval calu škatuľu vreckoviek ešči pred obedzom, kurva, ta še ňeda ani dichac, do rici!"
+  },
+  {
+    "source": "The sudden gust of wind flipped my brand-new umbrella inside out two blocks away from the subway station.",
+    "vulgar_sk_zahorie": "Zrazu fúkél taký zkurvený náraz vetra, že mi prevrátil fungl nový dáždnik naruby dva bloky od stanice metra, šak peníze vyhodené do riti!",
+    "vulgar_sk_vychod": "Zrazu fukol taki zajebani naraz vetra, že mi prevracil novučki daždnik narubi dva bloki od stanice metra, ta rozjebal še na šrot, do piči!"
+  },
+  {
+    "source": "It was warm enough for T-shirts yesterday afternoon, and now we are scraping thick frost off the windshield in April.",
+    "vulgar_sk_zahorie": "Včera poobede bélo teplo na tričko a včul v apríli škrabeme hrubú námrazu z čelného skla, no ňe, šak toto zkurvené počasí sa načisto zbláznilo!",
+    "vulgar_sk_vychod": "Fčera poobedze bulo teplo na tričko a teraz v aprili škrabeme hrubu namrazu z čelneho skla, kurva, ta tomuto počasu už calkom jebe, do piči!"
+  },
+  {
+    "source": "We paid thirty dollars each for artisanal burgers that arrived burnt on the outside and raw in the middle.",
+    "vulgar_sk_zahorie": "Zaplatili zme každý tridsat dolárov za hentie remeselné burgre a dónésli ich zvonka spálené a vnútri surové, šak čistý ojeb na piču, do piče!",
+    "vulgar_sk_vychod": "Zaplacili sme každi tridsac dolarov za remeselne burgre a priňesli nam ich zvonka spalene a vnutri surove, ta to je skurveni ojeb, kuchar je šaleni chuj, do piči!"
+  },
+  {
+    "source": "The hipster cafe served my iced coffee in a tiny glass jar with almost nothing but crushed ice.",
+    "vulgar_sk_zahorie": "V tej hipsterskej kaviarni mi naliali ladovú kávu do maličkého zaváracieho pohára a bélo tam skoro ňišt okrem drveného ladu, ty kokot, šak kokotina!",
+    "vulgar_sk_vychod": "V tej hipsterskej kaviarňi mi dali ľadovu kavu do maličkeho poharika, dze bul ľem sami drveni ľad a skoro ňič inše, ta skurvene ojebavače, do piči!"
+  },
+  {
+    "source": "Our pub table was sticky with old beer, and the bartender ignored us for fifteen minutes while texting.",
+    "vulgar_sk_zahorie": "Stól v hentej krčme bél zalepený od starého piva a čašník na nás pätnást minút sral a ťukal do mobilu, šak obsluha na piču, do riti!",
+    "vulgar_sk_vychod": "Stol v karčme bul cali zalepeni od stareho piva a barman nas petnac minut ignoroval, bo furt pisal do mobilu, ta skurvena obsluha na chuja, do piči!"
+  },
+  {
+    "source": "I ordered extra spicy Thai noodles and received a bowl of bland soup that tasted like dishwater.",
+    "vulgar_sk_zahorie": "Objednal sem si extra štiplavé thajské rezance a dónésli mi misku zkurvenej mdlej polévky, kerá chutila jak voda z riadu, no ňe, čistý hnus do piče!",
+    "vulgar_sk_vychod": "Objednal som sebe extra štiplave thajske rezance a dostal som misku mdlej polifki, co chucila jak voda po umyvaňu riadu, kurva, ta taka zajebana brečka, do piči!"
+  },
+  {
+    "source": "The restaurant automatically added a twenty-percent service charge even though we had to fetch our own cutlery.",
+    "vulgar_sk_zahorie": "Tá zajebaná reštaurácia nám automaticky pripočítala dvacetpercentnú prirážku za obsluhu, aj keď zme si príbor museli dónést sami, šak drzosť do riti!",
+    "vulgar_sk_vychod": "Tota skurvena reštauracia nam automaticki priratala dvadsacpercentni poplatok za obsluhu, aj kedz sme sebe pribor museli priňesc sami, ta ojeb na ľudzoch, do piči!"
+  },
+  {
+    "source": "Someone in the office kitchen ate my homemade lasagna straight out of my labeled glass container.",
+    "vulgar_sk_zahorie": "Ňegdo v tej zkurvenej firemnej kuchynke mi zožral domáce lasagne rovno z mojej podpísanej sklenenej misky, šak gdo je taký drzý chuj, do piče?!",
+    "vulgar_sk_vychod": "Dachto vo firemnej kuchinke mi zožral domace lasagne rovno z mojej podpisanej sklenej miski, kurva, ta tot skurveni zlodej ňema ani kuska hanbi, do piči!"
+  },
+  {
+    "source": "My brother borrowed my power drill six months ago and still pretends he does not remember taking it.",
+    "vulgar_sk_zahorie": "Mój brat si pred šiestimi mesiacmi požičal moju vŕtačku a včul sa furt tvárí, že si ňepamätá, že by ju bral, ty kokot, šak ma z ňeho jebne!",
+    "vulgar_sk_vychod": "Moj brat sebe pred šescima mesacami požičal moju vrtačku a furt še tvari, že še ňepamata, že ju bral, ta tot chuj ma calkom ojebava, do rici!"
+  },
+  {
+    "source": "Our group chat spent three hours arguing about where to eat dinner and still picked the usual pizza place.",
+    "vulgar_sk_zahorie": "V tom našom skupinovom čete zme sa tri hodiny hádali jak kokoti, kam pójdeme na večeru, a nakonec zme aj tak vybrali hentú istú pizzériu, no ňe!",
+    "vulgar_sk_vychod": "V našom skupinovom čece sme še tri hodzini hadali jak šalene, dze idzeme na večaru, a nakonec sme aj tak vybrali tu istu pizzeriu, kurva, ta zabiti čas, do piči!"
+  },
+  {
+    "source": "My aunt shows up unannounced on Sunday mornings and criticizes the dust on my living room shelves.",
+    "vulgar_sk_zahorie": "Moja teta sa v nedelu ráno zjaví neohlásene na dverách a hneď pindá na prach na poličkách v obývačke, šak ňemože si dat pokoj, do riti?",
+    "vulgar_sk_vychod": "Moja ceta pridze v nedzelu rano bez ohlaseňa a hňedz pičuje na prach na poličkach v obyvačke, ta ňeda še ani nedzelu v kludze presedzec, kurva, do piči!"
+  },
+  {
+    "source": "My roommate leaves piles of dirty dishes in the sink for days and claims they are soaking.",
+    "vulgar_sk_zahorie": "Henten mój spolubývajúci nechává kopy špinavého riadu v dreze celé dni a tvrdí, že sa to vraj odmočuje, ty kokot, šak to už smrdí do piče!",
+    "vulgar_sk_vychod": "Moj spolubyvajuci nechava kopi špinaveho riadu v dreze cale dňi a vravi, že še to namoča, ta tot skurveni lenivi chuj je šaleni, do rici!"
+  },
+  {
+    "source": "My date talked nonstop about his ex-girlfriend for two hours and then asked to split the bill.",
+    "vulgar_sk_zahorie": "Ten chlap na rande dve hodiny v kuse mlel hubú o svojej bývalej a potom ešče chcel rozdelit účet napol, šak taký chuj zajebaný, no ňe!",
+    "vulgar_sk_vychod": "Tot chlop na rande dve hodzini furt vravil ľem o svojej byvalej frajirke a potom ešči chcel rozdzielic učet napol, kurva, ta na chuja take rande, do piči!"
+  },
+  {
+    "source": "Three of my friends canceled our weekend cabin trip an hour after I bought groceries for everyone.",
+    "vulgar_sk_zahorie": "Traja moji zajebaní kamaráti zrušili víkend na chate hodinu po tem, čo sem nakúpil žrádlo pre šeckých, šak čo s tým fčil budem robít, do riti?!",
+    "vulgar_sk_vychod": "Traja moji kamoši zrušili vikendovi vylet na chatu hodzinu po tym, co som nakupil jedlo pre šickich, ta skurvene chuje, dze to teraz mam dac, do piči?!"
+  },
+  {
+    "source": "The landlord raised our monthly rent by fifteen percent even though the hallway light has been broken since November.",
+    "vulgar_sk_zahorie": "Henten zajebaný domáci nám zdvihél nájom o pätnást percent, aj keď svetlo na chodbe ňesvítí už od novembra, šak zlodej do piče!",
+    "vulgar_sk_vychod": "Majiteľ bitu nam zdvihol mesačni najom o petnac percent, aj kedz svetlo na chodbe je rozjebane už od novembra, ta skurveni chamtivi chuj, do piči!"
+  },
+  {
+    "source": "The washing machine started leaking soapy water all over the bathroom floor right during the final spin cycle.",
+    "vulgar_sk_zahorie": "Tá zkurvená práčka začala púštat mydlovú vodu po celej podlahe v kúpelni presne pri poslednom žmýkaní, šak fčil mám doma bazén, do riti!",
+    "vulgar_sk_vychod": "Pračka začala puščac midlovu vodu po calej podlahe v kupeľňi rovno pri poslednim žmikaňu, kurva, ta znova cala kupeľňa v piči, do rici!"
+  },
+  {
+    "source": "Somebody in our apartment building keeps stuffing unfolded cardboard boxes into the tiny paper recycling bin.",
+    "vulgar_sk_zahorie": "Ňegdo v našom paneláku furt cpe neposkladané kartónové škatule do malého koša na papier, šak potom tam nigdo ňedá ani noviny, ty kokot!",
+    "vulgar_sk_vychod": "Dachto v našom panelaku furt pcha ňeposkladane kartonove škatule do maleho koša na papier, ta tot šaleni chuj to ňezna ani zložic, do piči!"
+  },
+  {
+    "source": "The upstairs neighbor's dog barks nonstop every morning from six until eight while everyone tries to sleep.",
+    "vulgar_sk_zahorie": "Pes henteho suseda zhora breše v kuse každé ráno od šiestej do ôsmej, keď sa šeci snažia spat, šak z teho zkurveného hluku človeku jebe, do piče!",
+    "vulgar_sk_vychod": "Pes suseda zhora breše bez prestaňa každe rano od šestej do osmej, kedz še šicke snaža spac, kurva, ta ňeda še tu ani oči zavric, do piči!"
+  },
+  {
+    "source": "I assembled the entire wardrobe from scratch only to discover the back panel was facing the wrong way.",
+    "vulgar_sk_zahorie": "Celú tú zkurvenú skriňu sem poskladal od nuly iba preto, aby sem zistil, že zadnú dosku sem dal naopak, no ňe, šak sem posledný chuj, do riti!",
+    "vulgar_sk_vychod": "Poskladal som calu skriňu od začatku ľem preto, žebi som ziscil, že zadna doska je otočena naopak, ta som ja ale zajebani kokot, do piči!"
+  },
+  {
+    "source": "The building elevator broke down again, so I had to carry four heavy grocery bags up six flights of stairs.",
+    "vulgar_sk_zahorie": "Ten zkurvený výtah v baráku sa zas pokazil, tak sem musél trepat štyri ťažké tašky s nákupom až na šieste poschodí pešo, ty kokot, šak sem skoro vypustil dušu!",
+    "vulgar_sk_vychod": "Vycah v baraku še zas pokazil, ta som musel niesc štyri barz ťažke taški z nakupom šesc poschodzi po schodoch, kurva, skoro ma tam jeblo, do rici!"
+  },
+  {
+    "source": "My bank froze my debit card for suspicious activity right when I tried to pay for groceries at checkout.",
+    "vulgar_sk_zahorie": "Moja zkurvená banka mi zablokovala kartu pre podozrivú aktivitu presne vtedy, keď sem chcel pri pokladni zaplatit nákup, šak hanba jak do piče!",
+    "vulgar_sk_vychod": "Moja skurvena banka mi zablokovala debetnu kartu kvoli podozrivej aktivite rovno pri pokladňi, kedz som chcel zaplacic za nakup, ta som tam stal jak chuj, do piči!"
+  },
+  {
+    "source": "The utility company sent us an estimated electricity bill that was triple what we actually used last winter.",
+    "vulgar_sk_zahorie": "Hentí zkurvení elektrikári nám poslali odhadový účet za elektrinu trikrát vyšší, než zme reálne minuli minulú zimu, šak čistý ojeb, do riti!",
+    "vulgar_sk_vychod": "Elektrarne nam poslali odhadovi učet za elektrinu tri razi vyšši, jak sme naozaj minuli minulu zimu, ta skurvene zlodeji, chcu nas ožobracic, do piči!"
+  },
+  {
+    "source": "The gym requires you to send a physical certified letter just to cancel a basic monthly membership.",
+    "vulgar_sk_zahorie": "Hentá zajebaná posilka od človeka chce doporučený list poštú iba na zrušení základného mesačného členstva, šak v kerom storočí žijú, no ňe?!",
+    "vulgar_sk_vychod": "Posiľňovňa od človeka chce fyzicki doporučeni list ľem na zrušeňe zakladneho mesačneho členstva, kurva, ta tote chuje še už calkom zblaznili, do piči!"
+  },
+  {
+    "source": "I forgot to cancel a free streaming trial and got billed for an entire annual subscription overnight.",
+    "vulgar_sk_zahorie": "Zabudél sem zrušit skúšobnú dobu na tom zkurvenom streame a cez noc mi stiahli celé ročné predplatné, šak sem kokot, do piče!",
+    "vulgar_sk_vychod": "Zabul som zrušic bezplatnu skušobnu dobu na streame a cez noc mi zaučtovali cale ročne predplatne, do rici, ta zas som prišol o peňeži jak chuj!"
+  },
+  {
+    "source": "The ticket website added forty euros in mysterious processing fees right before the final payment screen.",
+    "vulgar_sk_zahorie": "Hentá zajebaná stránka s lístkami mi prihodila štyricat eur za ňejaké záhadné spracovatelské poplatky rovno pred poslednú platbú, šak čistý ojeb, do riti!",
+    "vulgar_sk_vychod": "Tota skurvena stranka na listki mi priratala štyridzac eur v dajakich zahadnich poplatkoch rovno pred konečnu platbu, ta zlodeji zajebane, do piči!"
+  },
+  {
+    "source": "Half of my paycheck disappeared into rent and bills before I even bought a single loaf of bread.",
+    "vulgar_sk_zahorie": "Polovica mojej výplaty zmizla do piče na zkurvený nájom a účty ešče skór, než sem kúpil jediný bochník chleba, no ňe, šak na šlak trafení!",
+    "vulgar_sk_vychod": "Polovica mojej vyplati zmizla na najom a učti ešči skor, jak som kupil jedini bochnik chleba, kurva, ta z čoho mam žic, do piči!"
+  },
+  {
+    "source": "The city tore up the freshly paved main road just three weeks later to fix an underground pipe.",
+    "vulgar_sk_zahorie": "Mesto rozkopalo novučkú hlavnú cestu iba tri týždne po tem, čo ju vyasfaltovali, aby opravili podzemné potrubí, šak včul sa tuto ňedá prejst, ty kokot!",
+    "vulgar_sk_vychod": "Mesto rozkopalo čerstvo vyasfaltovanu hlavnu cestu ľem tri tizdňe na to, žebi opravili podzemnu ruru, ta tote chuje na uradze maju v hlave nasrate, do piči!"
+  },
+  {
+    "source": "The government portal crashed right after I spent forty-five minutes filling out a twelve-page tax form.",
+    "vulgar_sk_zahorie": "Ten zkurvený štátny portál spadél presne po tem, čo sem štyricatpät minút vypisoval dvanáststranový daňový formulár, šak celá robota v riti!",
+    "vulgar_sk_vychod": "Štatni portal spadol rovno po tym, co som štyridzacpec minut vyplňal dvanascstranovi daňovi formular, do piči, ta rozjebem tot komp na šrot!"
+  },
+  {
+    "source": "The municipal office is only open from nine to eleven on Tuesdays and demands every document printed on paper.",
+    "vulgar_sk_zahorie": "Henten zkurvený obecný úrad má otvorené iba v utorok od deviatej do jedenástej a chce každý papier vytlačený, šak gdo tam má dójít, do piče?!",
+    "vulgar_sk_vychod": "Obecni urad je otvoreni ľem v utorok od dzevatej do jedenascej a vyžaduje každi dokument vytlačeni na papieri, ta skurvene byrokrati, do piči!"
+  },
+  {
+    "source": "Local politicians cut the ribbon on a brand-new bike lane that ends abruptly in front of a brick wall.",
+    "vulgar_sk_zahorie": "Hentí miestni politici slávnostne prestrihli pásku na novučkom cyklochodníku, kerý zrazu končí rovno pred tehlovú stenú, no ňe, čistá kokotina!",
+    "vulgar_sk_vychod": "Miestni politici prestrihli pasku na novučkim cyklochodňiku, co zrazu konči rovno pred tehlovu stenu, ta tote šalene chuje ňemaju rozum, do piči!"
+  },
+  {
+    "source": "Every election season they promise cheaper public transit, and then ticket prices jump again in January.",
+    "vulgar_sk_zahorie": "Pred každými volbami hentí zajebaní politici slubujú lacnejšiu MHD a v januári zas ceny lístkov vyskočia hore, šak ojeb na ludi, do riti!",
+    "vulgar_sk_vychod": "Každe volbi slubuju lacňejšu mestsku dopravu a potom v januari ceni listkov zas skočia hore, kurva, ta furt ľem klamu jak skurvene psy, do piči!"
+  },
+  {
+    "source": "The clerk at the passport office sent me home because my signature touched the edge of the box.",
+    "vulgar_sk_zahorie": "Hentá zajebaná úradníčka na pasovom ma poslala domóv iba preto, že sa mój podpis dotkél okraja políčka, ty kokot, šak to ňemože myslet vážne!",
+    "vulgar_sk_vychod": "Uradňička na pasovim oddzeleňu ma poslala domov ľem preto, bo moj podpis še dotkol kraja polička, ta tota skurvena baba je calkom šalena, do piči!"
+  },
+  {
+    "source": "A guy at the gym occupied three different weight benches at once while scrolling through videos on his phone.",
+    "vulgar_sk_zahorie": "Ňejaký chuj v posilke obsadil tri rôzne lavičky naraz a iba si pritom roloval videá v mobile, šak na piču takí ludé, do piče!",
+    "vulgar_sk_vychod": "Dajaki chlop v posiľňovni obsadzil tri rozne lavički naraz a pritom ľem pozeral videa na telefone, ta tot zajebani kokot ňech ide domov, do piči!"
+  },
+  {
+    "source": "The referee missed an obvious handball in the penalty box and gave our defender a yellow card instead.",
+    "vulgar_sk_zahorie": "Henten slepý zkurvený rozhodca prehliadél jasnú ruku v šestnástke a namiesto teho dal žltú kartu nášmu obrancovi, šak mu jebe, do riti?!",
+    "vulgar_sk_vychod": "Rozhodca prehliadol jasnu ruku v pokutovim uzemi a namiesto toho dal žltu kartu našmu obrancovi, ta tot slepi skurveni chuj je podplaceni, do piči!"
+  },
+  {
+    "source": "I bought expensive running shoes to get in shape and pulled a calf muscle during my very first jog.",
+    "vulgar_sk_zahorie": "Kúpil sem si drahé tenisky na behání, aby sem sa dostal do formy, a hneď pri prvom behu sem si natiahol lýtko, no ňe, fčil ňemožu ani chodit, do piče!",
+    "vulgar_sk_vychod": "Kupil som sebe drahe teniski na behaňe, žebi som še dostal do formi, a hňedz pri prvim behu som sebe natiahol litko, kurva, ta to je zajebani pech, do rici!"
+  },
+  {
+    "source": "Someone left ten heavy weight plates loaded on the squat rack and walked away without wiping the bench.",
+    "vulgar_sk_zahorie": "Ňegdo nechal naložených desat ťažkých kotúčov na stojane na drepy a odišél preč bez teho, aby utrel lavičku, šak prase zajebané, do riti!",
+    "vulgar_sk_vychod": "Dachto nechal naloženich dzesac ťažkich kotučov na stojane na drepi a odišol bez utreca lavički, ta tote skurvene prasata ňemaju žadnu kulturu, do piči!"
+  },
+  {
+    "source": "Our hockey team blew a three-goal lead in the final five minutes of the playoff game.",
+    "vulgar_sk_zahorie": "Náš hokejový tím premrhal trojgólový náskok v posledných piatich minútach play-off zápasu, ty kokot, šak hentí naši hrajú na piču!",
+    "vulgar_sk_vychod": "Naš hokejovi tim prepasol trojgolovi naskok v poslednich pjacich minutach play-off zapasu, kurva, ta tote dreva to vedia ľem dojebac, do piči!"
+  },
+  {
+    "source": "I waited two months for clear skies to test my new telescope, and thick clouds rolled in at sunset.",
+    "vulgar_sk_zahorie": "Dva mesiace sem čekal na jasnú oblohu, aby sem vyskúšal nový teleskop, a pri západe slnka sa dovalili husté mraky, šak na šlak trafení, do piče!",
+    "vulgar_sk_vychod": "Dva mesace som čekal na jasnu oblohu, žebi som vyskušal novi teleskop, a pri zapadze slnka prišli huste mraki, ta do rici z taku smolu, kurva!"
+  },
+  {
+    "source": "The delivery driver claimed nobody was home even though I sat next to the front window all afternoon.",
+    "vulgar_sk_zahorie": "Henten zkurvený kuriér tvrdil, že nigdo ňebél doma, aj keď sem sedél rovno pri prednom okne celé poobede, šak lenivý chuj, no ňe?",
+    "vulgar_sk_vychod": "Kurier tvrdzil, že ňichto ňebul doma, aj kedz som sedzel rovno pri prednim okňe cale poobedze, ta tot skurveni lenivi chuj ani ňezazvoňil, do piči!"
+  },
+  {
+    "source": "The online store shipped me two left winter boots and told me to pay for return shipping.",
+    "vulgar_sk_zahorie": "Ten zajebaný e-shop mi poslal dve lavé zimné topánky a ešče po mne chcel, aby sem si zaplatil poštovné naspät, šak zbláznili sa, do riti?!",
+    "vulgar_sk_vychod": "Internetovi obchod mi poslal dve ľave zimne topanki a povedzel mi, žebi som zaplacil za vraceňe, ta skurvene chuje, ňeznaju ani paru zložic, do piči!"
+  },
+  {
+    "source": "I waited on hold with customer support for fifty minutes before the automated system abruptly hung up on me.",
+    "vulgar_sk_zahorie": "Pätdesiat minút sem jak kokot čekal na linke zákazníckej podpory a potom ma ten zkurvený automat zrazu zložil, šak ma ide roztrhat, do piče!",
+    "vulgar_sk_vychod": "Pecdzesac minut som čekal na linke zakaznickej podpori a potom mi tot skurveni automat zrazu zložil, kurva, ta ňeda še to vydržac, do piči!"
+  },
+  {
+    "source": "The self-checkout machine screamed for store assistance three times because my reusable shopping bag was too light.",
+    "vulgar_sk_zahorie": "Hentá zkurvená samoobslužná pokladňa trikrát vrieskala po obsluhe iba preto, že moja vlastná nákupná taška béla príliš lahká, šak pičovina, ňe?",
+    "vulgar_sk_vychod": "Samoobslužna pokladňa tri razi pičovala po obsluhe ľem preto, bo moja nakupna taška bula barz ľahka, ta tote mašini su na šrot, do piči!"
+  },
+  {
+    "source": "The furniture store promised next-day delivery, and two weeks later my sofa is still sitting in a warehouse.",
+    "vulgar_sk_zahorie": "V hentom zajebanom obchode s nábytkom slubovali doručení na druhý deň a po dvoch týždňoch moja sedačka včul furt leží v sklade, šak čistý ojeb, ty kokot!",
+    "vulgar_sk_vychod": "Obchod z nabitkom slubil doručeňe na druhi dzeň a po dvoch tizdňoch moj gauč furt sedzi v sklade, kurva, ta tote chuje ľem klamu, do piči!"
+  },
+  {
+    "source": "Every single aisle in the supermarket was rearranged overnight so nobody can find the coffee anymore.",
+    "vulgar_sk_zahorie": "V tem zkurvenom supermarkete cez noc prehádzali každú jednu uličku, takže včul tam nigdo ňeví nájst ani kávu, šak na piču nápad, do riti!",
+    "vulgar_sk_vychod": "V supermarkete cez noc poprehadzovali každu jednu uličku, ta teraz tam ňichto ňezna najsc ani kavu, kurva, skurvene vymisli, do piči!"
+  },
+  {
+    "source": "The dentist charged me ninety euros just to look at my teeth for five minutes and book another visit.",
+    "vulgar_sk_zahorie": "Henten zajebaný zubár mi naúčtoval deväťdesiat eur iba za to, že sa mi pät minút pozrél do huby a objednal ma na ďalší termín, šak zlodejina do piče!",
+    "vulgar_sk_vychod": "Zubar mi zaučtoval dzevecdzesac eur ľem za to, že še mi pec minut pozrel na zubi a objednal ma na ďalšu navštevu, ta skurveni zlodej, barz drahi chuj, do piči!"
+  },
+  {
+    "source": "I arrived fifteen minutes early for my morning appointment and still sat in the waiting room for two hours.",
+    "vulgar_sk_zahorie": "Dóšél sem ráno o pätnást minút skór na termín a aj tak sem jak posledný chuj sedél v tej zkurvenej čakárni dve hodiny, no ňe, do riti!",
+    "vulgar_sk_vychod": "Prišol som petnac minut skor na ranni termin a aj tak som sedzel v čekarňi dve zajebane hodzini jak kokot, ta načo tam davaju časi, do piči?!"
+  },
+  {
+    "source": "The clinic receptionist told me the earliest available specialist appointment is sometime next October.",
+    "vulgar_sk_zahorie": "Na tej zkurvenej klinike mi recepčná povedala, že najbližší volný termín k špecialistovi je niekedy budúci október, šak dovtedy človek aj skape, do piče!",
+    "vulgar_sk_vychod": "Recepčna na klinike mi povedzela, že najbližši voľni termin u špecialistu je dakedi buduci oktober, kurva, ta to je barz v piči zdravotnictvo, do rici!"
+  },
+  {
+    "source": "My health insurance refused to cover the physical therapy sessions that my own doctor prescribed.",
+    "vulgar_sk_zahorie": "Moja zkurvená zdravotná poisťovňa odmietla preplatit rehabilitácie, keré mi predpísal vlastný doktor, šak za čo im každý mesiac platím, ty kokot?!",
+    "vulgar_sk_vychod": "Moja zdravotna poiscovňa odmietla preplacic rehabilitacie, co mi predpisal vlastni doktor, ta tote skurvene chuje ľem beru peňeži, do piči!"
+  },
+  {
+    "source": "The pharmacist handed me a giant box containing six tiny pills and forty pages of warning labels.",
+    "vulgar_sk_zahorie": "V lekárni mi dali obrovskú zkurvenú škatulu, v kerej bélo šesť malých tabletiek a štyricat strán varovaní, šak čistá kokotina, no ňe?",
+    "vulgar_sk_vychod": "Lekarnik mi podal barz velku škatuľu, v ktorej bulo šesc maličkich tabletiek a štyridzac stran varovaňi, kurva, ta to je zajebana pičovina, do piči!"
+  },
+  {
+    "source": "I caught a nasty cold right before my long weekend and lost my voice completely by Friday evening.",
+    "vulgar_sk_zahorie": "Chytil sem zkurvenú nádchu rovno pred predĺženým víkendom a v pátek večer sem úplne stratil hlas, šak včul ňemožu ani pípnút, do riti!",
+    "vulgar_sk_vychod": "Chicil som hnusnu nadchu rovno pred predlženim vikendom a do pjatku večara som calkom stratil hlas, do rici, ta cali vikend v piči, kurva!"
+  },
+  {
+    "source": "That streaming service just canceled my favorite drama series right after ending season two on a massive cliffhanger.",
+    "vulgar_sk_zahorie": "Hentá zkurvená streamovacia služba zrovna zrušila mój oblúbený dramatický seriál presne po tem, čo druhá séria skončila obrovským napätím, šak chujovia, do piče!",
+    "vulgar_sk_vychod": "Tota skurvena streamovaca služba zrovna zrušila moj obľubeni dramaticki serial rovno po tym, co druha seria skončila barz napinavo, ta nech idu do piči!"
+  },
+  {
+    "source": "Every recipe blog makes you scroll through five pages of childhood memories before showing the actual ingredients.",
+    "vulgar_sk_zahorie": "Každý zkurvený blog s receptami ťa núti rolovat cez pät strán spomienok z detstva, než ukáže samotné suroviny, šak gdo má na tie kokotiny čas, do riti?!",
+    "vulgar_sk_vychod": "Každi blog z receptami ce nuci rolovac cez pec stran spomienok z dzectva, kym ukaže samotne surovini, ta skurvene pičovini, hto to ma čitac, do piči?!"
+  },
+  {
+    "source": "Someone spoiled the final episode of the show in the top comment ten minutes after it aired.",
+    "vulgar_sk_zahorie": "Ňegdo prezradil koniec poslednej časti seriálu v prvom komentári desat minút po odvysielaní, ty kokot, šak to je najväčší chuj pod slnkom!",
+    "vulgar_sk_vychod": "Dachto prezradzil koňec poslednej epizodi serialu v prvim komentari dzesac minut po odvysielaňu, ta tot skurveni kokot mi to calkom pokazil, do piči!"
+  },
+  {
+    "source": "My phone battery drops from forty percent straight to zero the moment I step outside in winter.",
+    "vulgar_sk_zahorie": "Moja zkurvená batérka v mobile spadne zo štyricat percent rovno na nulu v tej chvíli, keď v zime vyjdem von, šak fčil je ten telefón na piču!",
+    "vulgar_sk_vychod": "Moja baterka v mobile spadne zo štyridzac percent rovno na nulu v chvili, kedz v zime vyjdzem von, kurva, ta tot skurveni telefon je na šrot, do piči!"
+  },
+  {
+    "source": "I pay for an ad-free subscription tier and they still play two unskippable commercials before every movie.",
+    "vulgar_sk_zahorie": "Platím si za zkurvené predplatné bez reklám a hentí hajzli mi aj tak pustia dve reklamy, keré sa ňedajú preskočit, pred každým filmom, šak čistý ojeb, no ňe?",
+    "vulgar_sk_vychod": "Placim sebe za predplatne bez reklam a tote skurvene chuje mi aj tak puščaju dve nepreskočiteľne reklami pred každim filmom, ta ojeb na ľudzoch, do piči!"
+  },
+  {
+    "source": "A complete stranger online wrote a four-paragraph angry rant about a harmless joke I posted yesterday.",
+    "vulgar_sk_zahorie": "Úplne cudzí chuj na internete napísal štvorodstavcový naštvaný výlev kvôli neškodnému vtipu, kerý sem včera pridal, šak ludom načisto jebe, do piče!",
+    "vulgar_sk_vychod": "Calkom cudzi chlop na internete napisal štvorodstavcovi nasrati vylev o ňeškodnim vcipe, co som fčera dal, ta tot šaleni kokot ňema život, do piči!"
+  },
+  {
+    "source": "A huge SUV parked across two diagonal spaces right near the entrance of the crowded mall parking lot.",
+    "vulgar_sk_zahorie": "Obrovské zkurvené SUV zaparkovalo naprieč cez dve šikmé miesta rovno pri vchode na plnom parkovisku obchoďáku, šak gdo dal takémuto chujovi vodičák, do riti?!",
+    "vulgar_sk_vychod": "Barz velke SUV zaparkovalo križom cez dve šikme miesta rovno pri vchodze plneho parkoviska pri obchodzaku, ta tot skurveni kokot je kral sveta, do piči!"
+  },
+  {
+    "source": "The check-engine light came back on ten minutes after I paid six hundred euros at the auto repair shop.",
+    "vulgar_sk_zahorie": "Kontrolka motora sa zas rozsvietila desat minút po tem, čo sem nechal šesťsto eur v tom zajebanom autoservise, ty kokot, šak ma tam čisto ojebali!",
+    "vulgar_sk_vychod": "Kontrolka motora še zas rozsviecila dzesac minut po tym, co som zaplacil šescsto eur v autoservise, kurva, ta tote skurvene mechanici ma ojebali jak chuj, do piči!"
+  },
+  {
+    "source": "A driver behind me leaned on his horn the exact millisecond the traffic light turned green.",
+    "vulgar_sk_zahorie": "Henten nervózny chuj za mnú zavesil ruku na klaksón presne v tú milisekundu, keď naskočila zelená, šak kam sa ponáhla, do piče?!",
+    "vulgar_sk_vychod": "Šofer za mnu začal trubic v tu presnu milisekundu, kedz na semafore skočila zelena, ta tot šaleni kokot še zblaznil, nech še ukľudňi, do piči!"
+  },
+  {
+    "source": "I circled the neighborhood for twenty-five minutes looking for a parking spot only to see someone steal it.",
+    "vulgar_sk_zahorie": "Dvacetpät minút sem krúžil po štvrti a hladal parkovací miesto iba preto, aby mi ho rovno pred nosom vyfúkél ňejaký drzý chuj, do riti, šak nervy!",
+    "vulgar_sk_vychod": "Dvadsacpec minut som kružil po štvrci a hladal miesto na parkovaňe ľem preto, žebi mi ho dajaki skurveni hajzel vyfukol pred nosom, ta do piči z taku smolu!"
+  },
+  {
+    "source": "The gas station raised fuel prices overnight right before the holiday weekend rush started.",
+    "vulgar_sk_zahorie": "Hentá zajebaná benzínka cez noc zdvihla ceny paliva presne pred tým, než začal sviatočný víkendový nával, šak čistí zlodeji, no ňe?",
+    "vulgar_sk_vychod": "Benzinka cez noc dvihla ceni paliva rovno pred tym, jak začal svatočni vikendovi naval, ta tote skurvene zlodeji ľem zdieraju ľudzoch, do piči!"
+  },
+  {
+    "source": "Someone splashed me from head to toe by speeding through a massive puddle right next to the crosswalk.",
+    "vulgar_sk_zahorie": "Ňejaký zajebaný chuj ma ošpliechal od hlavy po päty, keď v plnej rýchlosti preletél cez obrovskú mláku rovno pri prechode, ty kokot, fčil sem celý mokrý!",
+    "vulgar_sk_vychod": "Dajaki skurveni chuj ma ošpliechal od hlavi po peci, kedz v plnej richlosci prelecel cez barz velku mlaku rovno pri prechodze, ta som mokri jak pes, do rici!"
+  },
+  {
+    "source": "Our beachfront hotel room actually faced a noisy garbage truck alley three blocks away from the ocean.",
+    "vulgar_sk_zahorie": "Naša hotelová izba pri pláži v skutočnosti pozerala do hlučnej uličky so smetiarskymi autami tri bloky od oceánu, šak taký zkurvený ojeb, do piče!",
+    "vulgar_sk_vychod": "Naša hotelova izba pri plaži v skutočnosci pozerala do hlučnej ulički ze smeciarskimi autami tri bloki od oceanu, ta skurveni ojeb na dovolenke, do piči!"
+  },
+  {
+    "source": "The holiday resort ran out of clean pool towels by ten in the morning because tourists claimed every chair.",
+    "vulgar_sk_zahorie": "V tom zkurvenom rezorte došli čisté osušky k bazénu už o desiatej ráno, lebo hentí turisti obsadili každé ležadlo, šak chujovia, do riti!",
+    "vulgar_sk_vychod": "V dovolenkovim rezorce došli čiste osuški k bazenu už o dzesatej rano, bo turisti obsadzili každe ležadlo, kurva, ta skurveni bordel, ňeda še ani ľahnuc, do piči!"
+  },
+  {
+    "source": "We spent four hours stuck at the border crossing because only two inspection booths were open in August.",
+    "vulgar_sk_zahorie": "Štyri zkurvené hodiny zme trčali na hraničnom priechode, lebo v auguste mali otvorené iba dve kontrolné búdky, šak tam človek zhnije, no ňe?",
+    "vulgar_sk_vychod": "Štyri zajebane hodzini sme stali na hraňičnim priechodze, bo v augusce buli otvorene ľem dve kontrolne budki, ta skurvene neschopne chuje, do piči!"
+  },
+  {
+    "source": "My cousin brought his uninvited friend to Christmas dinner and drank the last bottle of vintage red wine.",
+    "vulgar_sk_zahorie": "Mój bratranec dotiahol svojho nepozvaného kamoša na vianočnú večeru a vypil poslednú flašu ročníkového červeného vína, ty kokot, šak taká drzosť do piče!",
+    "vulgar_sk_vychod": "Moj bratranec priviedol svojho ňepozvaneho kamoša na vianočnu večaru a vypil poslednu flašku ročnikoveho červeneho vina, ta tot skurveni chuj ňema hanbu, do piči!"
+  },
+  {
+    "source": "The New Year's Eve fireworks were completely hidden behind thick fog, and our taxi home cost triple.",
+    "vulgar_sk_zahorie": "Silvestrovský ohňostroj bél celý schovaný za hustú zkurvenú hmlú a taxík domóv nás stál trojnásobok, šak taký Silvester na piču, do riti!",
+    "vulgar_sk_vychod": "Silvestrovski ohňostroj bul cali schovani za hustu hmlu a taxik domov nas stal trojnasobok, kurva, ta skurveni Silvester, ľem peňeži v piči!"
+  },
+  {
+    "source": "The wedding DJ played the exact same cheesy dance remix four times while ignoring every single guest request.",
+    "vulgar_sk_zahorie": "Henten zajebaný svadobný dídžej pustil ten istý gýčový tanečný remix štyrikrát a úplne sral na každé prianí hostí, šak na piču hudba, no ňe!",
+    "vulgar_sk_vychod": "Svadobni didžej puščil tot isti gyčovi tanečni remix štyri razi a calkom ignoroval každe priaňe hosci, ta tot skurveni chuj pokazil calu zabavu, do piči!"
+  }
+]

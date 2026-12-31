@@ -30,8 +30,8 @@ class _DummyOllama(OllamaClient):
     def list_models(self):
         return [
             ModelInfo(
-                name="perfect-vulgar-sk-cz:latest",
-                size_bytes=2_000_000_000,
+                name="perfect-vulgar-multi:latest",
+                size_bytes=2_106_671_104,
                 parameter_size="4B",
                 quantization="Q3_K_M",
                 family="gemma3",
@@ -59,16 +59,31 @@ class _DummyOllama(OllamaClient):
 class TestVulgarMode(unittest.TestCase):
     def test_vulgar_catalog_and_prompt_contract(self) -> None:
         self.assertEqual(len(LANGUAGES), 55)
-        self.assertEqual(len(VULGAR_LANGUAGES), 3)
-        self.assertTrue(is_vulgar_code("vulgar-sk"))
-        self.assertTrue(is_vulgar_code("vulgar-cz-ostrava"))
-        self.assertTrue(is_vulgar_code("vulgar-cz-praha"))
+        self.assertEqual(len(VULGAR_LANGUAGES), 9)
+        for code in (
+            "vulgar-sk",
+            "vulgar-sk-zahorie",
+            "vulgar-sk-vychod",
+            "vulgar-cz-ostrava",
+            "vulgar-cz-praha",
+            "vulgar-en-us",
+            "vulgar-en-uk",
+            "vulgar-es-es",
+            "vulgar-es-latam",
+        ):
+            self.assertTrue(is_vulgar_code(code))
         self.assertFalse(is_vulgar_code("sk"))
 
         self.assertEqual(tts_lang_code("vulgar-sk"), "sk")
+        self.assertEqual(tts_lang_code("vulgar-sk-zahorie"), "sk")
+        self.assertEqual(tts_lang_code("vulgar-sk-vychod"), "sk")
         self.assertEqual(tts_lang_code("vulgar-cz-ostrava"), "cs")
         self.assertEqual(tts_lang_code("vulgar-cz-praha"), "cs")
-        self.assertEqual(detect_model_profile("perfect-vulgar-sk-cz:latest"), "vulgar_sk_cz")
+        self.assertEqual(tts_lang_code("vulgar-en-us"), "en")
+        self.assertEqual(tts_lang_code("vulgar-en-uk"), "en")
+        self.assertEqual(tts_lang_code("vulgar-es-es"), "es")
+        self.assertEqual(tts_lang_code("vulgar-es-latam"), "es")
+        self.assertEqual(detect_model_profile("perfect-vulgar-multi:latest"), "vulgar_sk_cz")
 
         # Vulgar model must never hijack default general translation model selection
         ollama = _DummyOllama()
@@ -93,7 +108,7 @@ class TestVulgarMode(unittest.TestCase):
             boot = client.get("/api/bootstrap").get_json()
             self.assertFalse(boot["vulgar_mode"])
             self.assertTrue(boot["vulgar_model_installed"])
-            self.assertEqual(len(boot["vulgar_languages"]), 3)
+            self.assertEqual(len(boot["vulgar_languages"]), 9)
 
             r = client.post("/api/settings", json={"vulgar_mode": True})
             self.assertEqual(r.status_code, 200)

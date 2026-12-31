@@ -239,7 +239,7 @@ class OllamaClient:
             "translategemma" in low_name or "hy-mt" in low_name or "hymt" in low_name or "hunyuan-mt" in low_name
         )
         options: dict[str, Any] = {
-            "temperature": max(temperature, 0.40) if is_vulgar else (min(temperature, 0.05) if is_tg else temperature),
+            "temperature": max(temperature, 0.30) if is_vulgar else (min(temperature, 0.05) if is_tg else temperature),
             "top_p": 0.90 if is_vulgar else (0.95 if is_tg else 0.9),
             "top_k": 64 if (is_tg or is_vulgar) else 40,
             "repeat_penalty": 1.06 if is_vulgar else (1.0 if is_tg else 1.05),

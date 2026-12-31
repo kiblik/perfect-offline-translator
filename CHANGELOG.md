@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.1] - 2026-12-30
+
+### Added & Improved
+- **🔥 9-Dialect Offline Vulgar Translator v2 (`perfect-vulgar-multi-4b-q3_k_m.gguf` — imatrix Q3_K_M, Opt-In & OFF by Default)**:
+  - Retrained from scratch on a **6,010-pair grammatically audited, dialect-isolated multi-input corpus** (Slovak, Czech, English, and Spanish sources) with higher-capacity `r=32` LoRA and **7/9-dialect Importance-Matrix (`llama-imatrix`) Q3_K_M quantization** (`1.96 GiB`) protecting Slovak/Czech/Spanish diacritics and declensions.
+  - Expanded from 3 to **9 authentic vulgar dialects**:
+    - 🇸🇰 **Slovak — Generic** (`vulgar-sk`), **Slovak — Záhorie / Záhoráčtina** (`vulgar-sk-zahorie`), **Slovak — Eastern / Východniarčina** (`vulgar-sk-vychod`)
+    - 🇨🇿 **Czech — Ostrava** (`vulgar-cz-ostrava`), **Czech — Prague** (`vulgar-cz-praha`)
+    - 🇺🇸🇬🇧 **English — US** (`vulgar-en-us`), **English — UK** (`vulgar-en-uk`)
+    - 🇪🇸🌎 **Spanish — Spain** (`vulgar-es-es`), **Spanish — LatAm** (`vulgar-es-latam`)
+- **📱 Android Models Tab UX Polish**:
+  - Added a visible error banner directly at the top of the **Models** tab with a **1-tap "Open Android / GrapheneOS App Permissions"** button whenever OS Network permission is revoked (eliminates silent download failures on GrapheneOS).
+  - Added a direct opt-in **🔥 Vulgar Mode (18+ Optional • 9 Dialects)** toggle & download card inside the **Models** tab (in addition to Settings).
+
 ## [1.7.0] - 2026-12-30
 
 ### Added & Improved

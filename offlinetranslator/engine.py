@@ -204,14 +204,19 @@ class TranslationEngine:
         req_model = req.model
         if vulgar_target and (not req_model or "vulgar" not in req_model.lower()):
             try:
-                for m in self.ollama.list_models():
-                    if m.is_usable_offline_translator and (
-                        m.name == VULGAR_OLLAMA_MODEL_NAME
-                        or m.name.startswith(f"{VULGAR_OLLAMA_MODEL_NAME}:")
-                        or "vulgar" in m.name.lower()
-                    ):
-                        req_model = m.name
-                        break
+                installed_vulgar = [
+                    m for m in self.ollama.list_models()
+                    if m.is_usable_offline_translator and "vulgar" in m.name.lower()
+                ]
+                preferred = next(
+                    (
+                        m for m in installed_vulgar
+                        if m.name == VULGAR_OLLAMA_MODEL_NAME or m.name.startswith(f"{VULGAR_OLLAMA_MODEL_NAME}:")
+                    ),
+                    installed_vulgar[0] if installed_vulgar else None,
+                )
+                if preferred is not None:
+                    req_model = preferred.name
             except Exception:
                 pass
         model_name, model_profile = self.resolve_model(req_model)

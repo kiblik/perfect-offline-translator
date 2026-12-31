@@ -1,0 +1,902 @@
+[
+  {
+    "source": "Kde sú moje kľúče?",
+    "vulgar_sk": "Kde do piče sa zas ujebali moje skurvené kľúče?",
+    "vulgar_cz_ostrava": "Kaj se zas, kurva, poděly moje zajebane kliče, pyčo?",
+    "vulgar_cz_praha": "Kam se zas vodjebaly ty moje zkurvený klíče, ty vole?",
+    "vulgar_en_us": "Where the fuck did my goddamn keys go?",
+    "vulgar_en_uk": "Where the bloody hell have my sodding keys gone?",
+    "vulgar_es_es": "¿Dónde coño se han metido mis putas llaves?",
+    "vulgar_es_latam": "¿Dónde chingados quedaron mis malditas llaves, güey?"
+  },
+  {
+    "source": "Čo si dnes dáme na obed?",
+    "vulgar_sk": "Čo za skurvené žrádlo si dnes zajebeme na obed?",
+    "vulgar_cz_ostrava": "Co si dneska, kurva, nacpem na oběd, cype?",
+    "vulgar_cz_praha": "Ty vole, co si dneska kurva dáme k obědu?",
+    "vulgar_en_us": "What the fuck are we getting for lunch today?",
+    "vulgar_en_uk": "What the fucking hell are we having for lunch today?",
+    "vulgar_es_es": "Oye tío, ¿qué hostias nos pedimos hoy para comer?",
+    "vulgar_es_latam": "¿Qué pedo, wey, qué vamos a comer hoy?"
+  },
+  {
+    "source": "Kedy konečne príde ten autobus?",
+    "vulgar_sk": "Kedy do riti už dorazí ten prijebaný kokotbus?",
+    "vulgar_cz_ostrava": "Kdy už, pyčo, konečně dojede ten zajebany bus, kurva?",
+    "vulgar_cz_praha": "Kdy už konečně přijede ten zkurvenej autobus, do prdele?",
+    "vulgar_en_us": "When is this piece-of-shit bus finally gonna show up?",
+    "vulgar_en_uk": "When is this sodding bus actually going to turn up, for fuck's sake?",
+    "vulgar_es_es": "¿Cuándo cojones piensa llegar el jodido autobús de una vez?",
+    "vulgar_es_latam": "¿A qué pinche hora va a llegar el bus, no mames?"
+  },
+  {
+    "source": "Koľko prosím stojí táto káva?",
+    "vulgar_sk": "Koľko kurva pýtate za túto vyjebanú kávu?",
+    "vulgar_cz_ostrava": "Kolik, prosim tě, stoji tohle zajebane kafe, kurva?",
+    "vulgar_cz_praha": "Kolik jako stojí tohle zkurvený kafe, do prdele?",
+    "vulgar_en_us": "How much does this goddamn coffee actually cost?",
+    "vulgar_en_uk": "How much is this bleeding coffee then, mate?",
+    "vulgar_es_es": "Perdona, ¿cuánta pasta cuesta este café, coño?",
+    "vulgar_es_latam": "Oye, ¿cuánto cuesta este pinche café, no chingues?"
+  },
+  {
+    "source": "Prečo zase prší práve cez víkend?",
+    "vulgar_sk": "Prečo zas jebe dážď práve cez skurvený víkend, do piče?",
+    "vulgar_cz_ostrava": "Proč zas chčije zrovna přes vikend, kurva, tož ty pyčo?",
+    "vulgar_cz_praha": "Proč zas leje zrovna vo víkendu, do prdele?",
+    "vulgar_en_us": "Why the fuck is it raining on the weekend again?",
+    "vulgar_en_uk": "Why is it pissing down on the weekend again, for fuck's sake?",
+    "vulgar_es_es": "¿Por qué coño tiene que llover otra vez justo el finde, joder?",
+    "vulgar_es_latam": "¿Por qué verga vuelve a llover justo el fin de semana?"
+  },
+  {
+    "source": "To nemôže byť pravda.",
+    "vulgar_sk": "Toto kurva nemôže byť pravda, úplná pičovina.",
+    "vulgar_cz_ostrava": "Tož tohle přece nemuže byt pravda, pyčo, to je pičovina!",
+    "vulgar_cz_praha": "Tak tohle fakt nemůže bejt zkurvená pravda, ani hovno.",
+    "vulgar_en_us": "There's no goddamn way that's actually true.",
+    "vulgar_en_uk": "That's absolute bollocks, there's no way that's true.",
+    "vulgar_es_es": "Hostia puta, eso no puede ser verdad ni de coña.",
+    "vulgar_es_latam": "No mames, eso no puede ser verdad ni de pedo."
+  },
+  {
+    "source": "Dnes je tu neznesiteľné teplo.",
+    "vulgar_sk": "Dnes je tu kurevsky jebitánsky hic, nedá sa tu vydržať.",
+    "vulgar_cz_ostrava": "Dneska je tu vedro jak cyp, kurva, uplně na zdechnuti.",
+    "vulgar_cz_praha": "Dneska je tady zkurvený vedro jak prase, fakt se to nedá vydržet.",
+    "vulgar_en_us": "It's hotter than fuck in here today, totally unbearable.",
+    "vulgar_en_uk": "It's bloody boiling in here today, proper unbearable shite.",
+    "vulgar_es_es": "Me cago en la puta, hoy hace un calor insoportable aquí.",
+    "vulgar_es_latam": "Está haciendo un calorón del carajo e insoportable aquí hoy, a la verga."
+  },
+  {
+    "source": "Som dnes úplne bez energie.",
+    "vulgar_sk": "Dnes som totálne rozjebaný a bez štipky skurvenej energie.",
+    "vulgar_cz_ostrava": "Dneska su uplně vyflusany, bo nemam ani špetku energie, pyčo.",
+    "vulgar_cz_praha": "Dneska jsem totálně vodvařenej a bez špetky energie, fakt na hovno.",
+    "vulgar_en_us": "I'm totally wiped the fuck out with zero energy today.",
+    "vulgar_en_uk": "I'm completely knackered today, mate, got bugger all energy left.",
+    "vulgar_es_es": "Hoy estoy hecho una puta mierda y sin nada de energía.",
+    "vulgar_es_latam": "Hoy ando bien madreado y sin nada de energía, güey."
+  },
+  {
+    "source": "Ten hluk z ulice sa nedá vydržať.",
+    "vulgar_sk": "Ten prijebaný rachot z ulice sa už fakt nedá vydržať, do riti.",
+    "vulgar_cz_ostrava": "Ten zajebany randal z ulice se fakt neda vydržet, kurva.",
+    "vulgar_cz_praha": "Ten zkurvenej kravál z ulice se prostě nedá vydržet, děs.",
+    "vulgar_en_us": "This goddamn noise from the street is completely unbearable.",
+    "vulgar_en_uk": "This sodding racket from the street is proper unbearable, driving me mental.",
+    "vulgar_es_es": "Es imposible aguantar este jodido ruido de la calle, qué coñazo.",
+    "vulgar_es_latam": "No se aguanta este pinche desmadre de ruido en la calle, chingada madre."
+  },
+  {
+    "source": "Konečne je piatok!",
+    "vulgar_sk": "Konečne je tu ten skurvený piatok, do piče!",
+    "vulgar_cz_ostrava": "Konečně je patek, pyčo, fajne jak cyp!",
+    "vulgar_cz_praha": "Konečně je pátek, ty vole, fakt kurva pecka!",
+    "vulgar_en_us": "Thank fuck it's finally Friday!",
+    "vulgar_en_uk": "Bloody hell, it's finally Friday, mate!",
+    "vulgar_es_es": "¡Por fin es viernes, de puta madre!",
+    "vulgar_es_latam": "¡A huevo, por fin es viernes, cabrones!"
+  },
+  {
+    "source": "Prosím, pošlite mi tú faktúru ešte dnes.",
+    "vulgar_sk": "Prosím vás, dojebte mi už tú skurvenú faktúru ešte dnes.",
+    "vulgar_cz_ostrava": "Prosim vas, pošlete mi tu zajebanu fakturu ještě dneska, kurva.",
+    "vulgar_cz_praha": "Prosím vás, pošlete mi tu zkurvenou fakturu ještě dneska, do prdele.",
+    "vulgar_en_us": "Please send me that goddamn invoice today, for fuck's sake.",
+    "vulgar_en_uk": "Please send over that bloody invoice today, for fuck's sake.",
+    "vulgar_es_es": "Por favor, mandadme la puta factura hoy mismo, joder.",
+    "vulgar_es_latam": "Por favor, mándenme esa pinche factura hoy mismo, no chinguen."
+  },
+  {
+    "source": "Zavri prosím to okno, ťahá sem.",
+    "vulgar_sk": "Zabuchni prosím ťa to skurvené okno, kurevsky sem ťahá.",
+    "vulgar_cz_ostrava": "Zavři prosim tě to zajebane okno, bo sem tahne jak cyp.",
+    "vulgar_cz_praha": "Zavři prosim tě to zkurvený vokno, táhne sem jak svině.",
+    "vulgar_en_us": "Close that goddamn window please, there's a freezing draft coming in.",
+    "vulgar_en_uk": "Shut that sodding window please, there's a bleeding freezing draught.",
+    "vulgar_es_es": "Cierra la puta ventana de una vez, tío, que entra una corriente del copón.",
+    "vulgar_es_latam": "Cierra esa maldita ventana por favor, güey, que entra un aire bien culero."
+  },
+  {
+    "source": "Poponáhľaj sa, inak to nestihneme.",
+    "vulgar_sk": "Švihni si do riti, lebo to zas kurevsky nestihneme!",
+    "vulgar_cz_ostrava": "Makni sebou, pyčo, bo to zas kurva nestihnem!",
+    "vulgar_cz_praha": "Hele, pohni prdelí, jinak to zas zkurveně nestihnem!",
+    "vulgar_en_us": "Move your ass, or we're totally gonna miss it!",
+    "vulgar_en_uk": "Get a bloody move on or we're going to miss it, you muppet!",
+    "vulgar_es_es": "¡Mueve el puto culo, joder, que si no no llegamos!",
+    "vulgar_es_latam": "¡Apúrate a la verga, güey, si no valimos madres y no llegamos!"
+  },
+  {
+    "source": "Počkaj chvíľu, hneď som tam.",
+    "vulgar_sk": "Vydrž chvíľu, kurva, za moment som pri tebe.",
+    "vulgar_cz_ostrava": "Počkej chvilu, cype, hned su tam, neblbni.",
+    "vulgar_cz_praha": "Počkej chvilku, hned jsem u tebe, neposereš se.",
+    "vulgar_en_us": "Hold the fuck on a second, I'll be right there.",
+    "vulgar_en_uk": "Hang on a bleeding second, mate, I'll be right there.",
+    "vulgar_es_es": "Espera un jodido segundo, coño, que ya voy para allá.",
+    "vulgar_es_latam": "Espérame tantito, cabrón, ahorita mismo caigo para allá, no mames."
+  },
+  {
+    "source": "Dobré ráno, ako ste prežili víkend?",
+    "vulgar_sk": "Dobré ránko, kokoti, ako ste prežili ten skurvený víkend?",
+    "vulgar_cz_ostrava": "Dobre rano, chachaři, jak jste přežili ten zajebany vikend?",
+    "vulgar_cz_praha": "Dobré ráno, vole, jak jste přežili ten zkurvenej víkend?",
+    "vulgar_en_us": "Morning assholes, how the hell did you survive the weekend?",
+    "vulgar_en_uk": "Morning you tossers, how the fucking hell did you survive the weekend?",
+    "vulgar_es_es": "Buenos días, cabrones, ¿qué tal habéis sobrevivido al puto finde?",
+    "vulgar_es_latam": "Buenos días, bola de cabrones, ¿cómo sobrevivieron al chingado fin de semana?"
+  },
+  {
+    "source": "Na dnes končím, vidíme sa zajtra.",
+    "vulgar_sk": "Na dnes na to jebem, vidíme sa zas zajtra.",
+    "vulgar_cz_ostrava": "Na dneska balim fachu, pyčo, uvidime se zitra.",
+    "vulgar_cz_praha": "Na dneska už na ten hák seru, uvidíme se zejtra.",
+    "vulgar_en_us": "I'm fucking done for today, see you tomorrow.",
+    "vulgar_en_uk": "Bugger this, I'm done for the day, see you tomorrow, mate.",
+    "vulgar_es_es": "Por hoy lo mando a tomar por culo, nos vemos mañana, tío.",
+    "vulgar_es_latam": "Ya me abro a la verga por hoy, nos vemos mañana, güey."
+  },
+  {
+    "source": "Prepáč, že meškám, bola obrovská zápcha.",
+    "vulgar_sk": "Prepáč, že sa kurva vlečiem neskoro, bola tam jebitánska zápcha.",
+    "vulgar_cz_ostrava": "Promiň, že jdu pozdě, pyčo, byla tam zajebana kolona jak cyp.",
+    "vulgar_cz_praha": "Promiň, že jdu pozdě, byla tam vobrovská zkurvená kolona.",
+    "vulgar_en_us": "Sorry I'm late, traffic was a total fucking clusterfuck.",
+    "vulgar_en_uk": "Sorry I'm late, mate, the traffic was an absolute shambles, total cock-up.",
+    "vulgar_es_es": "Perdona por llegar tarde, joder, había un atasco de la hostia.",
+    "vulgar_es_latam": "Perdón por llegar tarde, güey, había un tráfico del carajo."
+  },
+  {
+    "source": "Ospravedlňujem sa, zabudol som pripojiť tú prílohu.",
+    "vulgar_sk": "Prepáč, dojebal som to a zabudol som prikurviť tú skurvenú prílohu.",
+    "vulgar_cz_ostrava": "Promiň, su cyp, zas jsem zapomněl připojit tu zajebanu přilohu.",
+    "vulgar_cz_praha": "Promiň, jsem fakt čůrák, zapomněl jsem přiložit tu zkurvenou přílohu.",
+    "vulgar_en_us": "My bad, dumbass me forgot to attach the goddamn file.",
+    "vulgar_en_uk": "Sorry mate, total bellend move, I forgot to attach the bloody file.",
+    "vulgar_es_es": "Perdona, soy gilipollas y se me olvidó adjuntar el jodido archivo.",
+    "vulgar_es_latam": "Perdón, ando bien pendejo y se me olvidó adjuntar el maldito archivo."
+  },
+  {
+    "source": "Nepôjdeme večer na jedno pivo?",
+    "vulgar_sk": "Nepôjdeme večer zjebať aspoň jedno poriadne pivo?",
+    "vulgar_cz_ostrava": "Nezajdem večer na jedno fajne pivo, pyčo?",
+    "vulgar_cz_praha": "Hele vole, neskočíme večer na jedno pivko, kurva?",
+    "vulgar_en_us": "Wanna grab a fuckin' beer tonight?",
+    "vulgar_en_uk": "Fancy popping down the pub for a bloody pint tonight, mate?",
+    "vulgar_es_es": "¿Nos vamos esta noche a tomar una caña, cabrón?",
+    "vulgar_es_latam": "¿No nos echamos una pinche chela hoy en la noche, güey?"
+  },
+  {
+    "source": "Cez víkend chcem len ležať a nič nerobiť.",
+    "vulgar_sk": "Cez víkend chcem len vyvalený ležať a jebať na všetko.",
+    "vulgar_cz_ostrava": "Přes vikend chcu jenom ležet a dělat hovno, bo na všecko seru.",
+    "vulgar_cz_praha": "Vo víkendu chci jenom ležet a nedělat vůbec nic, fakt na všechno seru.",
+    "vulgar_en_us": "All weekend I just wanna lie around and do fuck-all.",
+    "vulgar_en_uk": "This weekend I just want to lie about and do bugger all, can't be arsed.",
+    "vulgar_es_es": "Este finde solo quiero tirarme a la bartola y no hacer ni el puto huevo.",
+    "vulgar_es_latam": "Este fin de semana solo quiero estar echado sin hacer ni madres, a la verga."
+  },
+  {
+    "source": "Táto porada mohla byť krátky e-mail.",
+    "vulgar_sk": "Celá táto prijebaná porada mohla byť jeden krátky kokotský mail.",
+    "vulgar_cz_ostrava": "Tato zajebana porada mohla byt jen kratky mejl, pyčo.",
+    "vulgar_cz_praha": "Celá tahle zkurvená porada mohla bejt krátkej mejl, fakt vopruz.",
+    "vulgar_en_us": "This bullshit meeting could've been a short fuckin' email.",
+    "vulgar_en_uk": "This utter bollocks of a meeting could have been a short sodding email.",
+    "vulgar_es_es": "Esta puta reunión podría haber sido un correo corto, qué coñazo.",
+    "vulgar_es_latam": "Esta pinche junta bien pudo haber sido un correo cortito, no mames."
+  },
+  {
+    "source": "Kávovar v kuchynke zase nefunguje.",
+    "vulgar_sk": "Ten skurvený kávovar v kuchynke je zas totálne rozjebaný.",
+    "vulgar_cz_ostrava": "Ten zajebany kavovar v kuchyňce zas nejde, kurva, to je bordel.",
+    "vulgar_cz_praha": "Ten zkurvenej kávovar v kuchyňce zas nefunguje, fakt na hovno.",
+    "vulgar_en_us": "The piece-of-shit coffee maker in the break room is broken again.",
+    "vulgar_en_uk": "The sodding coffee machine in the kitchen is knackered again, what rubbish.",
+    "vulgar_es_es": "La puta cafetera de la cocina se ha vuelto a joder, me cago en diez.",
+    "vulgar_es_latam": "La pinche cafetera de la cocineta ya valió verga otra vez."
+  },
+  {
+    "source": "Tento termín sa jednoducho nedá stihnúť.",
+    "vulgar_sk": "Tento vykokotený termín sa kurevsky vôbec nedá stihnúť.",
+    "vulgar_cz_ostrava": "Tenhle zajebany termin se prostě neda stihnut, to vymyslel cyp.",
+    "vulgar_cz_praha": "Tenhle vyjebanej termín se fakt nedá stihnout, ani hovno.",
+    "vulgar_en_us": "There's no fuckin' way this goddamn deadline is doable.",
+    "vulgar_en_uk": "There's not a sodding chance in hell we can meet this fucking deadline.",
+    "vulgar_es_es": "Es imposible llegar a esta jodida fecha límite ni de coña, joder.",
+    "vulgar_es_latam": "Ni madres que se puede cumplir con esta pinche fecha límite, está cabrón."
+  },
+  {
+    "source": "Zase mi zamrzol celý notebook.",
+    "vulgar_sk": "Zas sa mi totálne zjebal a zamrzol celý skurvený noťas.",
+    "vulgar_cz_ostrava": "Zas se mi kousl cely zajebany noťas, do pyče, kurva!",
+    "vulgar_cz_praha": "Zas mi úplně zamrznul celej ten zkurvenej noťas, ty vole!",
+    "vulgar_en_us": "My piece-of-shit laptop just completely froze up again.",
+    "vulgar_en_uk": "My sodding laptop has completely frozen up again, utter shite.",
+    "vulgar_es_es": "Se me ha vuelto a quedar colgado el puto portátil, hostia puta.",
+    "vulgar_es_latam": "Otra vez se me congeló toda la maldita laptop, chingada madre."
+  },
+  {
+    "source": "Mám už len dve percentá batérie.",
+    "vulgar_sk": "Do riti, ostali mi už len skurvené dve percentá baterky.",
+    "vulgar_cz_ostrava": "Kurva, mam už jenom dvě zajebane procenta baterky, pyčo.",
+    "vulgar_cz_praha": "Ty vole, mám už jenom dvě zkurvený procenta baterky, fakt na piču.",
+    "vulgar_en_us": "Shit, I'm already down to two goddamn percent battery.",
+    "vulgar_en_uk": "Bugger me, I've only got two bleeding percent battery left.",
+    "vulgar_es_es": "Joder, solo me queda un mísero dos por ciento de batería, qué putada.",
+    "vulgar_es_latam": "A la verga, ya nomás me queda un chingado dos por ciento de batería."
+  },
+  {
+    "source": "Zabudol som heslo do firemného systému.",
+    "vulgar_sk": "Úplne som z hlavy vyjebal heslo do tej skurvenej firemnej kokotárne.",
+    "vulgar_cz_ostrava": "Su cyp, zapomněl jsem heslo do toho zajebaneho firemniho systemu.",
+    "vulgar_cz_praha": "Zas jsem zapomněl heslo do toho zkurvenýho firemního systému, jsem fakt čůrák.",
+    "vulgar_en_us": "I totally forgot my goddamn password for the company system.",
+    "vulgar_en_uk": "Bugger it, I've forgotten my sodding password for the work system.",
+    "vulgar_es_es": "Me cago en la puta, se me ha olvidado la contraseña del puto sistema del curro.",
+    "vulgar_es_latam": "Qué cagada, se me olvidó la contraseña del sistema de la chamba, estoy bien pendejo."
+  },
+  {
+    "source": "Majiteľ bytu nám bez varovania zase zvýšil nájomné.",
+    "vulgar_sk": "Ten vykokotený majiteľ bytu nám bez varovania zas skurvene zdvihol nájom.",
+    "vulgar_cz_ostrava": "Ten zajebany majitel bytu nam bez varovani zas zvedl najem, cyp jeden.",
+    "vulgar_cz_praha": "Ten zmrd majitel bytu nám bez varování zas zvednul zasranej nájem.",
+    "vulgar_en_us": "Our asshole landlord jacked up the goddamn rent again without warning.",
+    "vulgar_en_uk": "Our wanker of a landlord just hiked up the rent on the flat again without warning, total prick.",
+    "vulgar_es_es": "El cabrón del casero nos ha vuelto a subir el alquiler del piso sin avisar, menudo jeta.",
+    "vulgar_es_latam": "El culero del casero nos volvió a subir la renta del depa sin avisar, qué mamada."
+  },
+  {
+    "source": "Výplata ešte stále neprišla na účet.",
+    "vulgar_sk": "Tá skurvená výplata mi stále neprikurvila na účet, do piče.",
+    "vulgar_cz_ostrava": "Ta zajebana vyplata pořad ještě nepřišla na učet, kurva.",
+    "vulgar_cz_praha": "Ta zasraná výplata pořád ještě nepřišla na účet, fakt na hovno.",
+    "vulgar_en_us": "My goddamn paycheck still hasn't hit my account.",
+    "vulgar_en_uk": "My bloody wages still haven't landed in my account, taking the piss.",
+    "vulgar_es_es": "Todavía no me ha llegado la puta nómina a la cuenta, vaya putada.",
+    "vulgar_es_latam": "Todavía no cae el pinche sueldo a la cuenta, qué mamada."
+  },
+  {
+    "source": "Toto už bola naozaj posledná kvapka.",
+    "vulgar_sk": "Toto už bola kurva naozaj posledná prijebaná kvapka!",
+    "vulgar_cz_ostrava": "Tož tohle už byla kurva fakt posledni kapka, pyčo!",
+    "vulgar_cz_praha": "Tak tohle už byla fakt poslední kapka, do prdele!",
+    "vulgar_en_us": "That's the absolute last fucking straw!",
+    "vulgar_en_uk": "That is sodding well the final fucking straw!",
+    "vulgar_es_es": "¡Hostia, esta ya ha sido la gota que colma el vaso, me cago en diez!",
+    "vulgar_es_latam": "¡A la verga, esta sí ya fue la gota que derramó el vaso, chingada madre!"
+  },
+  {
+    "source": "To naozaj nie je môj problém.",
+    "vulgar_sk": "Toto kurevsky vôbec nie je môj prijebaný problém.",
+    "vulgar_cz_ostrava": "To fakt neni muj zajebany problem, cype.",
+    "vulgar_cz_praha": "Tohle fakt není můj zasranej problém, na to seru.",
+    "vulgar_en_us": "That is seriously not my fucking problem.",
+    "vulgar_en_uk": "That's genuinely not my sodding problem, couldn't give a toss.",
+    "vulgar_es_es": "Mira colega, eso no es mi problema ni de coña, me la suda.",
+    "vulgar_es_latam": "La neta eso no es mi pedo, güey, me vale verga."
+  },
+  {
+    "source": "Kdy už konečně přijede ten vlak?",
+    "vulgar_sk": "Kedy do piče už konečne prikurví ten vyjebaný vlak?",
+    "vulgar_cz_ostrava": "Kdy už konečně dojede ten zajebany cug, kurva, pyčo?",
+    "vulgar_cz_praha": "Kdy už konečně přijede ten zasranej vlak, fakt vopruz?",
+    "vulgar_en_us": "When the hell is this goddamn train finally getting here?",
+    "vulgar_en_uk": "When is this bleeding train actually going to turn up, for fuck's sake?",
+    "vulgar_es_es": "¿Cuándo coño va a llegar el jodido tren de una vez?",
+    "vulgar_es_latam": "¿A qué chingada hora va a llegar el pinche tren, güey?"
+  },
+  {
+    "source": "Kolik je hodin?",
+    "vulgar_sk": "Koľko je kurva hodín?",
+    "vulgar_cz_ostrava": "Kolik je, pyčo, hodin?",
+    "vulgar_cz_praha": "Kolik je kurva hodin, do prdele?",
+    "vulgar_en_us": "What the fuck time is it?",
+    "vulgar_en_uk": "What's the bloody time, mate?",
+    "vulgar_es_es": "¿Qué puta hora es, tío?",
+    "vulgar_es_latam": "¿Qué chingada hora es, wey?"
+  },
+  {
+    "source": "Kde se tady dá zaparkovat?",
+    "vulgar_sk": "Kde sa v tejto kokotárni dá do piče zaparkovať?",
+    "vulgar_cz_ostrava": "Kaj se tady da, kurva, zaparkovat, pyčo?",
+    "vulgar_cz_praha": "Kam se tady dá kurva zaparkovat, ty vole?",
+    "vulgar_en_us": "Where the hell are you even supposed to park around here?",
+    "vulgar_en_uk": "Where the fucking hell can you park round here?",
+    "vulgar_es_es": "¿Dónde cojones se puede aparcar por aquí, joder?",
+    "vulgar_es_latam": "¿Dónde chingados se puede estacionar por aquí, cabrón?"
+  },
+  {
+    "source": "Tady je strašná zima.",
+    "vulgar_sk": "Tu je kurevsky brutálna zima, do piče.",
+    "vulgar_cz_ostrava": "Tady je kosa jak cyp, kurva.",
+    "vulgar_cz_praha": "Tady je zkurvená kosa jak svině, fakt děs.",
+    "vulgar_en_us": "It's freezing as fuck in here.",
+    "vulgar_en_uk": "It's bloody freezing in here, mate.",
+    "vulgar_es_es": "Hostia, hace un frío de cojones aquí dentro.",
+    "vulgar_es_latam": "Está haciendo un frío bien cabrón aquí, a la verga."
+  },
+  {
+    "source": "Mám hlad jako vlk.",
+    "vulgar_sk": "Som kurevsky vyhladovaný jak prijebaný vlk.",
+    "vulgar_cz_ostrava": "Mam kurevsky hlad jak vlk, pyčo.",
+    "vulgar_cz_praha": "Mám kurva hlad jak vlk, fakt šílenej.",
+    "vulgar_en_us": "I'm starving as fuck right now.",
+    "vulgar_en_uk": "I'm fucking starving, proper famished.",
+    "vulgar_es_es": "Me muero de un hambre de cojones, joder.",
+    "vulgar_es_latam": "Traigo un hambre bien cabrona, güey."
+  },
+  {
+    "source": "Tahle káva se vůbec nedá pít.",
+    "vulgar_sk": "Táto skurvená káva je totálne napiču, nedá sa vôbec piť.",
+    "vulgar_cz_ostrava": "Tohle zajebane kafe je chčanec, to se vubec neda pit, kurva.",
+    "vulgar_cz_praha": "Tohle kafe je úplná břečka na hovno, vůbec se to nedá pít.",
+    "vulgar_en_us": "This shitty coffee is completely undrinkable.",
+    "vulgar_en_uk": "This coffee is utter shite, completely undrinkable rubbish.",
+    "vulgar_es_es": "Este café es una mierda pinchada en un palo, no hay quien se lo beba.",
+    "vulgar_es_latam": "Este pinche café sabe de la verga, ni se puede tomar."
+  },
+  {
+    "source": "Nech toho a pomoz mi s tím.",
+    "vulgar_sk": "Vyjeb sa už na to a radšej mi s tým kurva pomôž.",
+    "vulgar_cz_ostrava": "Nech už těch pičovin a pomoz mi s tym, cype.",
+    "vulgar_cz_praha": "Vyser se na to a radši mi s tím kurva pomoz.",
+    "vulgar_en_us": "Cut the bullshit and give me a fucking hand with this.",
+    "vulgar_en_uk": "Stop faffing about and give me a fucking hand with this, you twat.",
+    "vulgar_es_es": "Déjate de hostias y échame una mano con esto, cabrón.",
+    "vulgar_es_latam": "Déjate de pendejadas y ayúdame con esta madre, güey."
+  },
+  {
+    "source": "Ztiš prosím trochu tu televizi.",
+    "vulgar_sk": "Stíš prosím ťa trochu tú prijebanú telku, kurva.",
+    "vulgar_cz_ostrava": "Ztiš prosim tě trochu tu zajebanu telku, cype.",
+    "vulgar_cz_praha": "Ztiš prosim tě trochu tu zkurvenou televizi, fakt vopruz.",
+    "vulgar_en_us": "Turn that goddamn TV down a little, please.",
+    "vulgar_en_uk": "Turn that bloody telly down a bit please, driving me mental.",
+    "vulgar_es_es": "Baja un poco el volumen de la jodida tele, por favor, tío.",
+    "vulgar_es_latam": "Bájale tantito a la pinche tele por favor, no chingues."
+  },
+  {
+    "source": "Zvedni ten telefon!",
+    "vulgar_sk": "Zdvihni už konečne ten skurvený mobil, do piče!",
+    "vulgar_cz_ostrava": "Zvedni ten zajebany telefon, kurva!",
+    "vulgar_cz_praha": "Zvedni už ten zasranej telefon, ty vole!",
+    "vulgar_en_us": "Pick up the goddamn phone!",
+    "vulgar_en_uk": "Answer the sodding phone, you twat!",
+    "vulgar_es_es": "¡Coge el puto móvil de una vez, joder!",
+    "vulgar_es_latam": "¡Contesta el maldito celular, cabrón!"
+  },
+  {
+    "source": "Ahoj, tak jak se dneska máš?",
+    "vulgar_sk": "Čau ty kokot, tak ako sa dnes kurva máš?",
+    "vulgar_cz_ostrava": "Zdarec cype, jak se dneska kurva maš?",
+    "vulgar_cz_praha": "Čau vole, tak jak se dneska kurva máš?",
+    "vulgar_en_us": "Hey man, how the fuck are you doing today?",
+    "vulgar_en_uk": "Alright mate, how the fucking hell are you today?",
+    "vulgar_es_es": "Ey tío, ¿qué coño tal estás hoy?",
+    "vulgar_es_latam": "Qué onda cabrón, ¿cómo chingados andas hoy?"
+  },
+  {
+    "source": "Mějte se hezky a užijte si víkend.",
+    "vulgar_sk": "Držte sa, banda, a poriadne si užite ten skurvený víkend.",
+    "vulgar_cz_ostrava": "Mějte se fajně, chachaři, a užijte si ten zajebany vikend.",
+    "vulgar_cz_praha": "Mějte se parádně a pořádně si užijte ten zkurvenej víkend, bando.",
+    "vulgar_en_us": "Take care and have a fuckin' great weekend.",
+    "vulgar_en_uk": "Look after yourselves and have a fucking brilliant weekend, you lot.",
+    "vulgar_es_es": "Cuidaos mucho y pasad un finde de puta madre, cabrones.",
+    "vulgar_es_latam": "Cuídense un chingo y pásense un fin de semana a toda madre, güeyes."
+  },
+  {
+    "source": "Promiň, omylem jsem vylil tvůj čaj.",
+    "vulgar_sk": "Prepáč, som kokot, omylom som ti vylial ten čaj.",
+    "vulgar_cz_ostrava": "Promiň, su cyp, omylem jsem ti vylil čaj, kurva.",
+    "vulgar_cz_praha": "Promiň, jsem fakt čůrák, omylem jsem ti vylil ten čaj.",
+    "vulgar_en_us": "Fuck, sorry, I accidentally spilled your tea.",
+    "vulgar_en_uk": "Oh bollocks, sorry mate, I accidentally spilt your tea.",
+    "vulgar_es_es": "Hostia, perdona tío, he tirado tu té sin querer, soy gilipollas.",
+    "vulgar_es_latam": "Chale, perdón güey, tiré tu té por accidente, qué cagada."
+  },
+  {
+    "source": "Zajdeme po práci na pár piv?",
+    "vulgar_sk": "Nepôjdeme po tej skurvenej robote zjebať pár pív?",
+    "vulgar_cz_ostrava": "Zajdem po šichtě na par fajnych piv, pyčo?",
+    "vulgar_cz_praha": "Hele vole, nezajdem po háku na pár zkurvenejch piv?",
+    "vulgar_en_us": "Wanna grab a few fuckin' beers after work?",
+    "vulgar_en_uk": "Fancy going for a few fucking pints after work, mate?",
+    "vulgar_es_es": "¿Nos vamos a tomar unas cañas después del curro, cabrón?",
+    "vulgar_es_latam": "¿Nos lanzamos por unas pinches chelas saliendo de la chamba, wey?"
+  },
+  {
+    "source": "Včera jsme to na té oslavě trochu přehnali.",
+    "vulgar_sk": "Včera sme to na tej skurvenej oslave kurevsky prepálili.",
+    "vulgar_cz_ostrava": "Včera jsme to na te zajebane oslavě kurevsky přehnali, chachaři.",
+    "vulgar_cz_praha": "Včera jsme to na tý zkurvený oslavě fakt slušně přehnali, ty vole.",
+    "vulgar_en_us": "We went a little too fuckin' hard at that party last night.",
+    "vulgar_en_uk": "We definitely went a bit fucking overboard at that party last night.",
+    "vulgar_es_es": "Ayer nos pasamos un mogollón en la jodida fiesta, joder.",
+    "vulgar_es_latam": "Ayer sí nos pasamos de verga en la maldita fiesta, cabrón."
+  },
+  {
+    "source": "Tiskárna zase hlásí chybu a netiskne.",
+    "vulgar_sk": "Tá prijebaná tlačiareň zas vyhadzuje chybu a odmieta kurva tlačiť.",
+    "vulgar_cz_ostrava": "Ta zajebana tiskarna zas hlasi chybu a sere na tisknuti, kurva.",
+    "vulgar_cz_praha": "Ta zkurvená tiskárna zas hlásí ňákou chybu a vůbec netiskne, krám jeden.",
+    "vulgar_en_us": "The piece-of-shit printer is throwing an error and won't print again.",
+    "vulgar_en_uk": "The sodding printer is flashing an error and refusing to print again, utter rubbish.",
+    "vulgar_es_es": "La jodida impresora vuelve a dar error y no imprime ni una mierda.",
+    "vulgar_es_latam": "La pinche impresora otra vez marca error y no imprime ni madres."
+  },
+  {
+    "source": "Dneska tu zase budu sedět do večera.",
+    "vulgar_sk": "Dnes tu zas budem do piče tvrdnúť jak kokot až do večera.",
+    "vulgar_cz_ostrava": "Dneska tu zas budu dřepět jak cyp až do večera, kurva.",
+    "vulgar_cz_praha": "Dneska tu zas budu smrdět jak kretén až do večera, fakt vopruz.",
+    "vulgar_en_us": "I'm gonna be stuck sitting here till tonight again, fuck my life.",
+    "vulgar_en_uk": "I'm going to be stuck sitting here till sodding evening again, bugger this.",
+    "vulgar_es_es": "Hoy me va a tocar pringar aquí sentado hasta la noche otra vez, me cago en diez.",
+    "vulgar_es_latam": "Hoy otra vez me voy a quedar aplastado aquí hasta la noche, chingada madre."
+  },
+  {
+    "source": "Promiň, zapomněl jsem si zapnout mikrofon.",
+    "vulgar_sk": "Prepáč, som prijebaný, zabudol som si zapnúť ten skurvený mikrák.",
+    "vulgar_cz_ostrava": "Promiň, su cyp, zapomněl jsem si zapnut ten zajebany mikrofon.",
+    "vulgar_cz_praha": "Promiň, jsem úplně vypatlanej kretén, zapomněl jsem si zapnout ten zkurvenej mikrák.",
+    "vulgar_en_us": "Shit, sorry, I forgot to unmute my goddamn mic.",
+    "vulgar_en_uk": "Sorry, total numpty here, forgot to turn my sodding mic on.",
+    "vulgar_es_es": "Perdona, soy gilipollas y se me olvidó encender el jodido micro.",
+    "vulgar_es_latam": "Perdón güey, ando bien pendejo y se me olvidó prender el pinche micrófono."
+  },
+  {
+    "source": "Účet za elektřinu je letos dvojnásobný.",
+    "vulgar_sk": "Ten skurvený účet za elektrinu je tento rok kurevsky dvojnásobný.",
+    "vulgar_cz_ostrava": "Ten zajebany učet za elektriku je letos dvojnasobny, ty pyčo.",
+    "vulgar_cz_praha": "Ten zkurvenej účet za elektriku je letos dvojnásobnej, fakt děs.",
+    "vulgar_en_us": "The goddamn electric bill is literally double this year.",
+    "vulgar_en_uk": "The bleeding electricity bill is double this year, absolute piss-take.",
+    "vulgar_es_es": "La factura de la luz es el doble este año, me cago en la puta.",
+    "vulgar_es_latam": "El maldito recibo de la luz llegó al doble este año, no mames."
+  },
+  {
+    "source": "Lepší pozdě než nikdy.",
+    "vulgar_sk": "Radšej kurva neskoro než vôbec nikdy.",
+    "vulgar_cz_ostrava": "Lepši pozdě než nikdy, cype.",
+    "vulgar_cz_praha": "Lepší zkurveně pozdě než nikdy, vole.",
+    "vulgar_en_us": "Better fuckin' late than never.",
+    "vulgar_en_uk": "Better bloody late than never, mate.",
+    "vulgar_es_es": "Más vale tarde que nunca, coño.",
+    "vulgar_es_latam": "Más vale tarde que nunca, cabrón."
+  },
+  {
+    "source": "Upřímně je mi to úplně jedno.",
+    "vulgar_sk": "Úprimne, je mi to úplne u piče.",
+    "vulgar_cz_ostrava": "Upřimně, je mi to u prdele, bo na to uplně seru, pyčo.",
+    "vulgar_cz_praha": "Upřímně je mi to úplně u prdele, fakt na to seru.",
+    "vulgar_en_us": "Honestly, I couldn't give a single flying fuck.",
+    "vulgar_en_uk": "Honestly, I couldn't give a toss, bugger all to me.",
+    "vulgar_es_es": "Sinceramente, tío, me la suda completamente.",
+    "vulgar_es_latam": "La neta, me vale pura madre, güey."
+  },
+  {
+    "source": "Where is the waiter?",
+    "vulgar_sk": "Kde do piče sa zašil ten prijebaný čašník?",
+    "vulgar_cz_ostrava": "Kaj se, kurva, zašil ten zajebany čišnik, pyčo?",
+    "vulgar_cz_praha": "Kam se zas vodjebal ten zkurvenej číšník, ty vole?",
+    "vulgar_en_us": "Where the fuck is the waiter?",
+    "vulgar_en_uk": "Where the fucking hell has the waiter buggered off to?",
+    "vulgar_es_es": "¿Dónde coño se ha metido el jodido camarero?",
+    "vulgar_es_latam": "¿Dónde chingados anda el pinche mesero, güey?"
+  },
+  {
+    "source": "What is wrong with you today?",
+    "vulgar_sk": "Čo ti dnes kurva jebe?",
+    "vulgar_cz_ostrava": "Co ti dneska, kurva, hrabe, cype?",
+    "vulgar_cz_praha": "Co ti dneska kurva je, ty vole?",
+    "vulgar_en_us": "What the fuck is wrong with you today?",
+    "vulgar_en_uk": "What the fucking hell is up with you today, you twat?",
+    "vulgar_es_es": "¿Qué coño te pasa hoy, gilipollas?",
+    "vulgar_es_latam": "¿Qué verga te pasa hoy, pendejo?"
+  },
+  {
+    "source": "Are you serious?",
+    "vulgar_sk": "Myslíš to kurva vážne?",
+    "vulgar_cz_ostrava": "To mysliš, pyčo, važně?",
+    "vulgar_cz_praha": "To myslíš kurva vážně, ty vole?",
+    "vulgar_en_us": "Are you fucking serious right now?",
+    "vulgar_en_uk": "Are you fucking serious right now, taking the piss?",
+    "vulgar_es_es": "¿Me estás hablando en serio, hostia?",
+    "vulgar_es_latam": "¿Lo dices en serio, no mames?"
+  },
+  {
+    "source": "I am completely exhausted today.",
+    "vulgar_sk": "Dnes som úplne dojebaný a vyčerpaný, do piče.",
+    "vulgar_cz_ostrava": "Dneska su uplně vyřizeny jak cyp, kurva.",
+    "vulgar_cz_praha": "Dneska jsem totálně zničenej a v háji, fakt na hovno.",
+    "vulgar_en_us": "I'm dead-ass fucking exhausted today.",
+    "vulgar_en_uk": "I'm completely fucking knackered today, mate.",
+    "vulgar_es_es": "Hoy estoy jodidamente reventado, tío.",
+    "vulgar_es_latam": "Hoy estoy bien chingado y agotado, ya valí madre."
+  },
+  {
+    "source": "This traffic is moving at a snail's pace.",
+    "vulgar_sk": "Táto prijebaná doprava sa vlečie jak skurvený slimák.",
+    "vulgar_cz_ostrava": "Tahle zajebana doprava se vleče jak šnek, kurva, pyčo.",
+    "vulgar_cz_praha": "Tenhle zkurvenej provoz se vleče jak hlemýžď, fakt vopruz.",
+    "vulgar_en_us": "This goddamn traffic is crawling at a snail's fucking pace.",
+    "vulgar_en_uk": "This bloody traffic is crawling along at a snail's pace, utter shambles.",
+    "vulgar_es_es": "Este jodido tráfico va a paso de tortuga, me cago en diez.",
+    "vulgar_es_latam": "Este tráfico culero avanza a paso de tortuga, qué desesperación."
+  },
+  {
+    "source": "This burger actually tastes amazing.",
+    "vulgar_sk": "Tento burger je kurevsky jebitánsky dobrý, normálne bomba!",
+    "vulgar_cz_ostrava": "Tenhle burger je fajny jak cyp, fakt kurevsky dobry!",
+    "vulgar_cz_praha": "Tenhle burger je fakt zkurveně boží, ty vole!",
+    "vulgar_en_us": "This burger actually tastes fucking incredible.",
+    "vulgar_en_uk": "This burger actually tastes bloody brilliant, proper lush.",
+    "vulgar_es_es": "Esta hamburguesa está de puta madre, flipo.",
+    "vulgar_es_latam": "Esta hamburguesa la neta sabe poca madre, está bien cabrona."
+  },
+  {
+    "source": "Stop interrupting me during the call.",
+    "vulgar_sk": "Prestaň mi kurva skákať do reči počas toho vyjebaného hovoru.",
+    "vulgar_cz_ostrava": "Přestaň mi, pyčo, skakat do řeči při tom zajebanym hovoru.",
+    "vulgar_cz_praha": "Přestaň mi kurva skákat do řeči během toho zkurvenýho hovoru!",
+    "vulgar_en_us": "Stop fuckin' interrupting me in the middle of the call.",
+    "vulgar_en_uk": "Stop fucking interrupting me during the call, you prick.",
+    "vulgar_es_es": "Deja de tocarme los cojones e interrumpirme en la jodida llamada.",
+    "vulgar_es_latam": "Deja de estar chingando e interrumpiéndome en la pinche llamada, güey."
+  },
+  {
+    "source": "Please read my email before asking.",
+    "vulgar_sk": "Prečítaj si láskavo ten môj skurvený mail skôr, než sa budeš pýtať.",
+    "vulgar_cz_ostrava": "Přečti si prosim tě muj zajebany mejl, než se začneš ptat jak cyp.",
+    "vulgar_cz_praha": "Přečti si prosim tě nejdřív ten můj zasranej mejl, než se zeptáš.",
+    "vulgar_en_us": "Please read my goddamn email before asking, for fuck's sake.",
+    "vulgar_en_uk": "Please actually read my sodding email before asking, you muppet.",
+    "vulgar_es_es": "Haz el favor de leerte mi jodido correo antes de preguntar, capullo.",
+    "vulgar_es_latam": "Por favor lee mi maldito correo antes de estar preguntando, pendejo."
+  },
+  {
+    "source": "Grab your coat, we are leaving now.",
+    "vulgar_sk": "Schmatni ten skurvený kabát, hneď teraz padáme do riti.",
+    "vulgar_cz_ostrava": "Čapni ten zajebany kabat, hned teď valime, pyčo.",
+    "vulgar_cz_praha": "Popadni ten zkurvenej kabát, hned teď vodsaď mizíme.",
+    "vulgar_en_us": "Grab your goddamn coat, we're getting the fuck out of here now.",
+    "vulgar_en_uk": "Grab your sodding coat, we're buggering off right now.",
+    "vulgar_es_es": "Pilla el jodido abrigo, tío, que nos piramos ya mismo.",
+    "vulgar_es_latam": "Agarra tu abrigo, wey, que ya nos largamos a la verga."
+  },
+  {
+    "source": "Morning everyone, did anyone actually sleep well?",
+    "vulgar_sk": "Dobré ráno, vykokotenci, vyspal sa tu vôbec niekto kurevsky dobre?",
+    "vulgar_cz_ostrava": "Dobre rano, chachaři, vyspal se tu vubec někdo fajně, kurva?",
+    "vulgar_cz_praha": "Dobré ráno všem, vyspal se tu vůbec někdo slušně, do prdele?",
+    "vulgar_en_us": "Morning everybody, did anyone actually get any fuckin' decent sleep?",
+    "vulgar_en_uk": "Morning everyone, did anyone actually get a fucking decent sleep?",
+    "vulgar_es_es": "Buenos días a todos, ¿de verdad alguien ha dormido bien, joder?",
+    "vulgar_es_latam": "Buenos días a todos, ¿neta alguien pudo dormir bien a toda madre, cabrones?"
+  },
+  {
+    "source": "I am logging off for the day, bye!",
+    "vulgar_sk": "Jebem na to a na dnes sa odhlasujem, čaute!",
+    "vulgar_cz_ostrava": "Odhlašuju se na dneska, končim fachu, čus pyčo!",
+    "vulgar_cz_praha": "Seru na to, na dneska se vodhlašuju, čau bando!",
+    "vulgar_en_us": "Screw this, I'm logging the fuck off for today, later!",
+    "vulgar_en_uk": "Sod this, I'm logging off for the day, cheers you lot!",
+    "vulgar_es_es": "A tomar por culo, me desconecto por hoy, ¡hasta luego, tíos!",
+    "vulgar_es_latam": "A la verga, ya me desconecto por hoy, ¡ahí nos vemos, cabrones!"
+  },
+  {
+    "source": "Sorry I missed your call earlier.",
+    "vulgar_sk": "Prepáč, dojebal som to a prešvihol som tvoj hovor skôr.",
+    "vulgar_cz_ostrava": "Promiň, bo jsem předtym prošvihl tvuj zajebany hovor, cype.",
+    "vulgar_cz_praha": "Promiň, fakt jsem předtím prošvihnul tvůj zasranej hovor.",
+    "vulgar_en_us": "My bad, sorry I missed your fuckin' call earlier.",
+    "vulgar_en_uk": "Sorry mate, proper cock-up, I missed your call earlier.",
+    "vulgar_es_es": "Perdona tío, la cagué y no pillé tu llamada antes.",
+    "vulgar_es_latam": "Perdón güey, qué cagada que no contesté tu llamada hace rato."
+  },
+  {
+    "source": "Let's grab a drink after this meeting.",
+    "vulgar_sk": "Po tejto prijebanej porade poďme zjebať nejaký drink.",
+    "vulgar_cz_ostrava": "Po te zajebane poradě zajdem na nějake fajne piti, pyčo.",
+    "vulgar_cz_praha": "Po týhle vyjebaný poradě si skočme na ňákej drink.",
+    "vulgar_en_us": "Let's go grab a goddamn drink after this shitshow of a meeting.",
+    "vulgar_en_uk": "Let's grab a proper drink after this bollocks of a meeting, mate.",
+    "vulgar_es_es": "Vamos a tomarnos una copa después de esta mierda de reunión, tío.",
+    "vulgar_es_latam": "Vámonos por unos tragos saliendo de esta pinche junta, wey."
+  },
+  {
+    "source": "I am canceling all my plans this Sunday.",
+    "vulgar_sk": "Na túto nedeľu odjebávam do piče všetky moje plány.",
+    "vulgar_cz_ostrava": "Na tuhle nedělu rušim všecky zajebane plany, bo na to seru.",
+    "vulgar_cz_praha": "Na tuhle neděli ruším všechny svoje zasraný plány, fakt na to seru.",
+    "vulgar_en_us": "I'm canceling all my fuckin' plans this Sunday, screw it.",
+    "vulgar_en_uk": "I'm cancelling all my bloody plans this Sunday, can't be arsed.",
+    "vulgar_es_es": "Este domingo mando a tomar por culo todos mis planes, paso de todo.",
+    "vulgar_es_latam": "Este domingo mando a la verga todos mis planes, ni madres que salgo."
+  },
+  {
+    "source": "Stop messaging me after six in the evening.",
+    "vulgar_sk": "Prestaň mi do riti vyjebávať správy po šiestej večer!",
+    "vulgar_cz_ostrava": "Přestaň mi, kurva, psat zpravy po šeste večer, cype!",
+    "vulgar_cz_praha": "Přestaň mi kurva psát zprávy po šestý večer, fakt mě s tím sereš!",
+    "vulgar_en_us": "Stop fuckin' messaging me after six in the evening, asshole.",
+    "vulgar_en_uk": "Stop fucking messaging me after six in the evening, you bellend.",
+    "vulgar_es_es": "Deja de darme por culo con mensajes después de las seis de la tarde, capullo.",
+    "vulgar_es_latam": "Deja de estar chingando con mensajes después de las seis de la tarde, cabrón."
+  },
+  {
+    "source": "They definitely do not pay me enough for this.",
+    "vulgar_sk": "Za túto kokotinu ma kurevsky vôbec neplatia dosť.",
+    "vulgar_cz_ostrava": "Za tuhle pičovinu mě fakt neplati dost, tož kurva ani omylem.",
+    "vulgar_cz_praha": "Za tenhle zasranej vopruz mě rozhodně neplatěj dost.",
+    "vulgar_en_us": "They sure as hell don't pay me enough for this bullshit.",
+    "vulgar_en_uk": "They definitely don't pay me enough for this utter shite.",
+    "vulgar_es_es": "No me pagan ni de coña suficiente pasta para aguantar esta mierda.",
+    "vulgar_es_latam": "Ni madres que me pagan suficiente lana para aguantar estas pendejadas."
+  },
+  {
+    "source": "The main server just crashed again.",
+    "vulgar_sk": "Ten hlavný prijebaný server sa zas totálne rozjebal.",
+    "vulgar_cz_ostrava": "Hlavni server se zas dojebal a spadl, kurva, v pyči!",
+    "vulgar_cz_praha": "Ten hlavní zasranej server zrovna zas spadnul, totální průser.",
+    "vulgar_en_us": "Holy fuck, the main server just crashed again.",
+    "vulgar_en_uk": "Blimey, the main server's gone tits up and crashed again, utter bollocks.",
+    "vulgar_es_es": "Hostia puta, el jodido servidor principal se ha vuelto a caer.",
+    "vulgar_es_latam": "Chingada madre, el servidor principal volvió a valer verga."
+  },
+  {
+    "source": "How did two small bags of groceries cost so much?",
+    "vulgar_sk": "Ako do piče mohli dve malé tašky nákupu stáť takú jebitánsku sumu?",
+    "vulgar_cz_ostrava": "Jak kurva mohly dvě male tašky nakupu stat takovy balik, pyčo?",
+    "vulgar_cz_praha": "Jak kurva mohly dvě malý tašky nákupu stát tolik peněz, ty vole?",
+    "vulgar_en_us": "How the actual fuck did two tiny bags of groceries cost that much?",
+    "vulgar_en_uk": "How the fucking hell did two small bags of shopping cost that much, total piss-take?",
+    "vulgar_es_es": "¿Cómo coño han podido costar tanta pasta dos míseras bolsas de la compra?",
+    "vulgar_es_latam": "¿Cómo chingados salieron tan caras dos mendigas bolsitas del súper, no mames?"
+  },
+  {
+    "source": "That is much easier said than done.",
+    "vulgar_sk": "To sa kurevsky ľahšie povie, než potom aj naozaj urobí.",
+    "vulgar_cz_ostrava": "To se lehčeji řekne než pak fakt uděla, cype.",
+    "vulgar_cz_praha": "Vono se to fakt kurva snáz řekne, než pak udělá.",
+    "vulgar_en_us": "That's a whole lot easier fuckin' said than done.",
+    "vulgar_en_uk": "That's sodding well easier said than done, mate.",
+    "vulgar_es_es": "Eso es mogollón más fácil decirlo que hacerlo, tío, no jodas.",
+    "vulgar_es_latam": "Eso está un chingo más fácil decirlo que hacerlo, güey, no chingues."
+  },
+  {
+    "source": "Do not push your luck right now.",
+    "vulgar_sk": "Teraz kurva vôbec nepokúšaj svoje prijebané šťastie.",
+    "vulgar_cz_ostrava": "Teďka radši kurva nepokoušej svoje štěsti, pyčo.",
+    "vulgar_cz_praha": "Teďka fakt kurva nepokoušej svoje štěstí.",
+    "vulgar_en_us": "Don't fuckin' push your luck right now, jackass.",
+    "vulgar_en_uk": "Don't push your fucking luck right now, you tosser.",
+    "vulgar_es_es": "No tientes a la jodida suerte ahora mismo, capullo.",
+    "vulgar_es_latam": "No le estés jugando al vergas con tu suerte ahorita, cabrón."
+  },
+  {
+    "source": "¿Por qué no funciona el wifi?",
+    "vulgar_sk": "Prečo do piče zase nejde tá vyjebaná wifi?",
+    "vulgar_cz_ostrava": "Proč zas nejde ta zajebana wifi, pyčo?",
+    "vulgar_cz_praha": "Proč zas nejde ta posraná wifina, ty vole?",
+    "vulgar_en_us": "Why the fuck isn't the Wi-Fi working?",
+    "vulgar_en_uk": "Why is the bloody Wi-Fi not working, utter rubbish?",
+    "vulgar_es_es": "¿Por qué coño no funciona el jodido wifi, joder?",
+    "vulgar_es_latam": "¿Por qué verga no sirve el pinche wifi, no mames?"
+  },
+  {
+    "source": "¿Dónde está el baño por aquí?",
+    "vulgar_sk": "Kde je tu kurva ten vyjebaný hajzel?",
+    "vulgar_cz_ostrava": "Kaj je tady, kurva, hajzl?",
+    "vulgar_cz_praha": "Kde je tady kurva hajzl, ty vole?",
+    "vulgar_en_us": "Where the hell is the goddamn restroom around here?",
+    "vulgar_en_uk": "Where's the sodding loo round here, mate?",
+    "vulgar_es_es": "¿Dónde cojones está el baño por aquí, tío?",
+    "vulgar_es_latam": "¿Dónde chingados queda el baño por aquí, wey?"
+  },
+  {
+    "source": "¿Cuánto falta para que esté listo?",
+    "vulgar_sk": "Koľko ešte do riti chýba, kým tá kokotina bude hotová?",
+    "vulgar_cz_ostrava": "Jak dlouho ještě, pyčo, než to bude kurva hotove?",
+    "vulgar_cz_praha": "Jak dlouho to ještě potrvá, než to bude zkurveně hotový?",
+    "vulgar_en_us": "How much fuckin' longer until it's ready?",
+    "vulgar_en_uk": "How much fucking longer till it's actually ready?",
+    "vulgar_es_es": "¿Cuánto coño falta para que esté listo de una puta vez?",
+    "vulgar_es_latam": "¿Cuánto chingados falta para que esté listo, güey?"
+  },
+  {
+    "source": "Esto es demasiado caro.",
+    "vulgar_sk": "Toto je kurevsky jebitánsky predražené, do piče.",
+    "vulgar_cz_ostrava": "Tohle je kurevsky drahe jak cyp.",
+    "vulgar_cz_praha": "Tohle je zkurveně drahý jak prase, fakt děs.",
+    "vulgar_en_us": "This shit is way too goddamn expensive.",
+    "vulgar_en_uk": "This is way too bleeding expensive, absolute rip-off.",
+    "vulgar_es_es": "Esto es jodidamente caro de cojones, hostia.",
+    "vulgar_es_latam": "Esta madre está bien pinche cara, no mames."
+  },
+  {
+    "source": "¡Ese concierto fue increíble!",
+    "vulgar_sk": "Ten koncert bol kurevsky parádny, totálna bomba!",
+    "vulgar_cz_ostrava": "Ten koncert byl fajny jak cyp, pyčo, kurevsky dobry!",
+    "vulgar_cz_praha": "Ten koncert byl fakt zkurveně boží, ty vole!",
+    "vulgar_en_us": "That concert was fucking awesome!",
+    "vulgar_en_uk": "That gig was fucking brilliant, proper mental!",
+    "vulgar_es_es": "¡Ese concierto estuvo de puta madre, qué pasada!",
+    "vulgar_es_latam": "¡Ese concierto estuvo bien cabrón, de huevos!"
+  },
+  {
+    "source": "Justo hoy me olvidé el paraguas.",
+    "vulgar_sk": "Práve dnes som si do riti zabudol ten skurvený dáždnik.",
+    "vulgar_cz_ostrava": "Zrovna dneska jsem si zapomněl ten zajebany deštnik, su cyp.",
+    "vulgar_cz_praha": "Zrovna dneska jsem si zapomněl ten posranej deštník, jsem fakt čůrák.",
+    "vulgar_en_us": "Of all fuckin' days, today I forgot my goddamn umbrella.",
+    "vulgar_en_uk": "Of all bleeding days, I forgot my sodding umbrella today, what a cock-up.",
+    "vulgar_es_es": "Me cago en la puta, justo hoy me dejo el jodido paraguas.",
+    "vulgar_es_latam": "Me lleva la chingada, justo hoy se me olvidó el maldito paraguas."
+  },
+  {
+    "source": "Apaga esa música de una vez.",
+    "vulgar_sk": "Vypni už konečne tú prijebanú hudbu, do piče!",
+    "vulgar_cz_ostrava": "Vypni už konečně tu zajebanu muziku, kurva!",
+    "vulgar_cz_praha": "Vypni už konečně tu zasranou hudbu, fakt vopruz!",
+    "vulgar_en_us": "Shut that goddamn music off already!",
+    "vulgar_en_uk": "Turn that sodding music off once and for all, you twat!",
+    "vulgar_es_es": "Apaga esa jodida música de una vez, coño.",
+    "vulgar_es_latam": "Apaga esa maldita música de una buena vez, cabrón."
+  },
+  {
+    "source": "Deja el teléfono y préstame atención.",
+    "vulgar_sk": "Odlož ten vykokotený mobil a dávaj mi kurva pozor.",
+    "vulgar_cz_ostrava": "Polož ten zajebany telefon a poslouchej mě, cype.",
+    "vulgar_cz_praha": "Vodlož ten zasranej telefon a dávej mi kurva pozor.",
+    "vulgar_en_us": "Put the fuckin' phone down and pay attention to me.",
+    "vulgar_en_uk": "Put your bloody mobile down and listen to me, you bellend.",
+    "vulgar_es_es": "Suelta el jodido móvil y hazme caso de una vez, gilipollas.",
+    "vulgar_es_latam": "Deja el pinche celular y ponme atención, pendejo."
+  },
+  {
+    "source": "Cálmate de una vez.",
+    "vulgar_sk": "Upokoj sa už konečne, do piče.",
+    "vulgar_cz_ostrava": "Uklidni se už konečně, pyčo, neblazni.",
+    "vulgar_cz_praha": "Uklidni se už konečně, ty vole, neposereš se.",
+    "vulgar_en_us": "Calm the fuck down already.",
+    "vulgar_en_uk": "Calm the fucking hell down already, you daft git.",
+    "vulgar_es_es": "Relájate de una puta vez, joder.",
+    "vulgar_es_latam": "Cálmate de una buena vez, güey, bájale de huevos."
+  },
+  {
+    "source": "¡Cuánto tiempo sin verte, qué tal todo!",
+    "vulgar_sk": "Kurva, aký dlhý čas sme sa nevideli, ako sa kurevsky darí!",
+    "vulgar_cz_ostrava": "Ty pyčo, takova doba, co jsme se neviděli, jak to všecko šlape!",
+    "vulgar_cz_praha": "Ty vole, taková doba, co jsme se neviděli, jak to všechno jde, do prdele!",
+    "vulgar_en_us": "Holy shit, long time no see, how the fuck is everything?!",
+    "vulgar_en_uk": "Bloody hell, long time no see mate, how's everything going?!",
+    "vulgar_es_es": "¡Hostia tío, cuánto tiempo sin verte, qué coño tal va todo!",
+    "vulgar_es_latam": "¡No mames cabrón, cuánto tiempo sin verte, qué pedo, cómo va todo!"
+  },
+  {
+    "source": "Me voy a casa, mañana madrugo.",
+    "vulgar_sk": "Padám do riti domov, zajtra musím kurva vstávať skoro ráno.",
+    "vulgar_cz_ostrava": "Valim dom, pyčo, bo zitra musim kurevsky brzy vstavat.",
+    "vulgar_cz_praha": "Mizím domů, zejtra musím zkurveně brzo vstávat.",
+    "vulgar_en_us": "I'm heading the fuck home, gotta get up early as shit tomorrow.",
+    "vulgar_en_uk": "I'm buggering off home, got a sodding early start tomorrow.",
+    "vulgar_es_es": "Me piro a casa, tío, que mañana me toca madrugar de cojones.",
+    "vulgar_es_latam": "Ya me abro a mi casa, wey, mañana tengo que madrugar bien cabrón."
+  },
+  {
+    "source": "Perdón, se me olvidó por completo tu mensaje.",
+    "vulgar_sk": "Prepáč, som úplný kokot, totálne som zabudol na tvoju správu.",
+    "vulgar_cz_ostrava": "Promiň, su cyp, uplně jsem zapomněl na tvoji zpravu, kurva.",
+    "vulgar_cz_praha": "Promiň, jsem úplnej čůrák, úplně jsem zapomněl na tu tvoji zprávu.",
+    "vulgar_en_us": "Shit, sorry, I completely forgot about your fuckin' text.",
+    "vulgar_en_uk": "Sorry mate, total wanker move, completely forgot about your message.",
+    "vulgar_es_es": "Perdona tío, soy un capullo y se me olvidó por completo tu mensaje.",
+    "vulgar_es_latam": "Perdón güey, ando bien pendejo y se me pasó por completo tu mensaje."
+  },
+  {
+    "source": "¿Nos tomamos unas cervezas este viernes?",
+    "vulgar_sk": "Nepôjdeme tento piatok zjebať pár skurvených pív?",
+    "vulgar_cz_ostrava": "Nedame tento patek par fajnych piv, kurva, chachaři?",
+    "vulgar_cz_praha": "Nedáme si tenhle pátek pár piv, do prdele?",
+    "vulgar_en_us": "Wanna grab some fuckin' beers this Friday?",
+    "vulgar_en_uk": "Fancy a few bloody pints this Friday, mate?",
+    "vulgar_es_es": "¿Nos echamos unas cañas de puta madre este viernes, colega?",
+    "vulgar_es_latam": "Che boludo, ¿nos tomamos unas birras este viernes?"
+  },
+  {
+    "source": "Necesito desconectar del trabajo este fin de semana.",
+    "vulgar_sk": "Tento víkend potrebujem totálne odjebať tú skurvenú robotu z hlavy.",
+    "vulgar_cz_ostrava": "Tento vikend potřebuju uplně vypnut od te zajebane fachy, pyčo.",
+    "vulgar_cz_praha": "Tenhle víkend fakt potřebuju úplně vypnout vod toho zkurvenýho háku.",
+    "vulgar_en_us": "I seriously need to unplug from this bullshit job this weekend.",
+    "vulgar_en_uk": "I desperately need to switch off from bloody work this weekend, proper knackered.",
+    "vulgar_es_es": "Este finde necesito desconectar del puto curro sí o sí, joder.",
+    "vulgar_es_latam": "Este fin de semana necesito desconectarme a la verga de la maldita chamba."
+  },
+  {
+    "source": "El jefe cambió otra vez todos los planes.",
+    "vulgar_sk": "Ten vykokotený šéf zas úplne rozjebal a zmenil všetky plány.",
+    "vulgar_cz_ostrava": "Šef zas změnil všecky plany, cyp zajebany, kurva.",
+    "vulgar_cz_praha": "Ten zmrd šéf zas změnil všechny zkurvený plány, fakt na hovno.",
+    "vulgar_en_us": "Our asshole boss changed all the goddamn plans again.",
+    "vulgar_en_uk": "That wanker of a boss changed all the sodding plans again, absolute cock-up.",
+    "vulgar_es_es": "El cabrón del jefe ha vuelto a cambiar todos los planes, manda huevos.",
+    "vulgar_es_latam": "El pendejo del jefe volvió a cambiar todos los planes, qué desmadre."
+  },
+  {
+    "source": "El cliente quiere todo para mañana por la mañana.",
+    "vulgar_sk": "Ten prijebaný klient chce všetko už na zajtra ráno, do piče.",
+    "vulgar_cz_ostrava": "Ten zajebany klient chce všecko na zitra rano, tož ty pyčo.",
+    "vulgar_cz_praha": "Ten vyjebanej klient chce všechno už na zejtra ráno, fakt vopruz.",
+    "vulgar_en_us": "This asshole client wants everything done by tomorrow fuckin' morning.",
+    "vulgar_en_uk": "The bloody client wants the whole lot by tomorrow morning, taking the piss.",
+    "vulgar_es_es": "El gilipollas del cliente lo quiere todo para mañana por la mañana, me cago en diez.",
+    "vulgar_es_latam": "El culero del cliente quiere todo para mañana en la mañana, no mames."
+  },
+  {
+    "source": "Se cerró el programa sin guardar nada.",
+    "vulgar_sk": "Ten skurvený program spadol a zavrel sa bez toho, aby čokoľvek uložil.",
+    "vulgar_cz_ostrava": "Ten zajebany program se zavřel a neuložil vubec nic, do pyče!",
+    "vulgar_cz_praha": "Ten posranej program se zavřel a neuložil vůbec nic, fakt na piču!",
+    "vulgar_en_us": "This piece-of-shit program just closed without saving a goddamn thing.",
+    "vulgar_en_uk": "The sodding program shut down without saving bugger all, utter shambles.",
+    "vulgar_es_es": "Se ha cerrado el jodido programa sin guardar una mierda, hostia.",
+    "vulgar_es_latam": "La concha de la lora, se cerró el programa sin guardar un carajo."
+  },
+  {
+    "source": "No me queda ni un centavo hasta fin de mes.",
+    "vulgar_sk": "Do konca mesiaca som totálne v piči, nemám ani vyjebaný cent.",
+    "vulgar_cz_ostrava": "Do konce měsice jsem v pyči, nemam ani haliř, kurva.",
+    "vulgar_cz_praha": "Do konce měsíce nemám ani zasranej halíř, jsem úplně v prdeli.",
+    "vulgar_en_us": "I'm dead fuckin' broke, don't have a single cent left till the end of the month.",
+    "vulgar_en_uk": "I'm completely skint, haven't got a sodding penny left till the end of the month.",
+    "vulgar_es_es": "No me queda ni un puto céntimo hasta fin de mes, vaya putada.",
+    "vulgar_es_latam": "No me queda ni un maldito centavo hasta fin de mes, ya valí verga."
+  },
+  {
+    "source": "No me creo ni una sola palabra.",
+    "vulgar_sk": "Neverím ani jedinému vyjebanému slovu, úplná kokotina.",
+    "vulgar_cz_ostrava": "Nevěřim ani jedinemu zajebanemu slovu, pyčo, čista pičovina.",
+    "vulgar_cz_praha": "Nevěřím ani jedinýmu zasranýmu slovu, to jsou fakt kecy.",
+    "vulgar_en_us": "I don't believe a single fuckin' word of that bullshit.",
+    "vulgar_en_uk": "I don't believe a single fucking word of it, total bollocks.",
+    "vulgar_es_es": "No me creo ni una jodida palabra, menuda mierda.",
+    "vulgar_es_latam": "No me creo ni una maldita palabra, puras mamadas, güey."
+  },
+  {
+    "source": "Eso no va a pasar jamás.",
+    "vulgar_sk": "Toto sa kurevsky nikdy nestane, do piče.",
+    "vulgar_cz_ostrava": "Tož to se, kurva, nestane nikdy, ani za hovno.",
+    "vulgar_cz_praha": "Tohle se fakt nikdy nestane, ani hovno, ty vole.",
+    "vulgar_en_us": "There's no fuckin' way in hell that's ever happening.",
+    "vulgar_en_uk": "Not a sodding chance in hell that's ever happening.",
+    "vulgar_es_es": "Eso no va a pasar jamás, ni de coña, joder.",
+    "vulgar_es_latam": "Eso no va a pasar ni de pedo jamás, ni madres."
+  }
+]

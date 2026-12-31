@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -2292,6 +2294,44 @@ private fun ModelsTab(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        state.errorMessage?.let { err ->
+            val isNetworkErr = err.contains("resolve host", ignoreCase = true) ||
+                err.contains("network", ignoreCase = true) ||
+                err.contains("lockdown", ignoreCase = true) ||
+                err.contains("connect", ignoreCase = true)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        err,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (isNetworkErr) {
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    val intent = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                } catch (_: Throwable) {
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(s.openOsPermissionsBtn, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+
         Text(s.engineModeTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -2502,6 +2542,58 @@ private fun ModelsTab(
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(if (alreadyInstalled) s.downloadedBtn else "${s.downloadBtn} (${spec.sizeLabel})")
+                    }
+                }
+            }
+        }
+
+        // ---- Optional 18+ Vulgar Mode (9 Dialects: SK / Záhorie / Východ / CZ / EN / ES — OFF by default) ----
+        val vulgarSpec = LanguageCatalog.vulgarModelSpec
+        val vulgarAlreadyInstalled = vulgarSpec.filename in installedNames
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (state.vulgarModeEnabled)
+                    MaterialTheme.colorScheme.secondaryContainer
+                else
+                    MaterialTheme.colorScheme.surface
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (state.vulgarModeEnabled) s.vulgarModeActiveBadge else "🔥 ${s.vulgarModeTitle}",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = s.vulgarModeSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.vulgarModeEnabled,
+                        onCheckedChange = vm::setVulgarModeEnabled,
+                    )
+                }
+                if (state.vulgarModeEnabled) {
+                    Button(
+                        onClick = { vm.downloadRecommendedModel(vulgarSpec, isAuto = false) },
+                        enabled = !vulgarAlreadyInstalled && state.downloadingModelId == null,
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (vulgarAlreadyInstalled) s.downloadedBtn
+                            else "${s.vulgarDownloadBtn} (${vulgarSpec.sizeLabel})"
+                        )
                     }
                 }
             }
@@ -2790,7 +2882,7 @@ private fun ModelsTab(
                     pm.getPackageInfo(context.packageName, 0)
                 }
                 info.versionName?.takeIf { it.isNotBlank() }
-            }.getOrNull() ?: "1.7.0"
+            }.getOrNull() ?: "1.7.1"
         }
         Card(
             shape = RoundedCornerShape(12.dp),

@@ -103,13 +103,19 @@ object LanguageCatalog {
     )
 
     /**
-     * Optional 18+ Vulgar / Simplified Profanity target dialects (OFF by default — enabled explicitly in Settings).
-     * Powered by our custom fine-tuned offline GGUF (perfect-vulgar-sk-cz-4b-q3_k_m.gguf).
+     * Optional 18+ Vulgar / Simplified Profanity target dialects (OFF by default — enabled explicitly in Settings or Models).
+     * Powered by our custom fine-tuned 7-dialect offline GGUF (perfect-vulgar-multi-4b-q3_k_m.gguf).
      */
     val vulgarLanguages: List<LanguageInfo> = listOf(
-        LanguageInfo("vulgar-sk", "sk-SK", "Slovenčina (Vulgárna 🔥)", "Slovak (Vulgar 🔥)"),
+        LanguageInfo("vulgar-sk", "sk-SK", "Slovenčina — Generická (Vulgárna 🔥)", "Slovak — Generic (Vulgar 🔥)"),
+        LanguageInfo("vulgar-sk-zahorie", "sk-SK", "Slovenčina — Záhoráčtina (Vulgárna 🔥)", "Slovak — Záhorie (Vulgar 🔥)"),
+        LanguageInfo("vulgar-sk-vychod", "sk-SK", "Slovenčina — Východniarčina (Vulgárna 🔥)", "Slovak — Eastern (Vulgar 🔥)"),
         LanguageInfo("vulgar-cz-ostrava", "cs-CZ", "Čeština — Ostrava (Vulgární 🔥)", "Czech — Ostrava (Vulgar 🔥)"),
         LanguageInfo("vulgar-cz-praha", "cs-CZ", "Čeština — Praha (Vulgární 🔥)", "Czech — Praha (Vulgar 🔥)"),
+        LanguageInfo("vulgar-en-us", "en-US", "Angličtina — USA (Vulgárna 🔥)", "English — US (Vulgar 🔥)"),
+        LanguageInfo("vulgar-en-uk", "en-GB", "Angličtina — UK (Vulgárna 🔥)", "English — UK (Vulgar 🔥)"),
+        LanguageInfo("vulgar-es-es", "es-ES", "Španielčina — Španielsko (Vulgárna 🔥)", "Spanish — Spain (Vulgar 🔥)"),
+        LanguageInfo("vulgar-es-latam", "es-MX", "Španielčina — Latino (Vulgárna 🔥)", "Spanish — LatAm (Vulgar 🔥)"),
     )
 
     private val byCode = (languages + vulgarLanguages).associateBy { it.code.lowercase() }
@@ -119,14 +125,22 @@ object LanguageCatalog {
 
     fun vulgarStyleLabel(code: String): String = when (code.trim().lowercase()) {
         "vulgar-sk" -> "Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)"
+        "vulgar-sk-zahorie" -> "Záhorácka vulgárna slovenčina (vulgar-sk-zahorie)"
+        "vulgar-sk-vychod" -> "Východniarska vulgárna slovenčina (vulgar-sk-vychod)"
         "vulgar-cz-ostrava" -> "Ostravská vulgární čeština (vulgar-cz-ostrava)"
         "vulgar-cz-praha" -> "Pražská vulgární čeština (vulgar-cz-praha)"
+        "vulgar-en-us" -> "American English Vulgar Slang (vulgar-en-us)"
+        "vulgar-en-uk" -> "British English Vulgar Slang (vulgar-en-uk)"
+        "vulgar-es-es" -> "Español de España Vulgar (vulgar-es-es)"
+        "vulgar-es-latam" -> "Español Latinoamericano Vulgar (vulgar-es-latam)"
         else -> "Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)"
     }
 
     fun ttsLangCode(code: String): String = when (code.trim().lowercase()) {
-        "vulgar-sk" -> "sk"
+        "vulgar-sk", "vulgar-sk-zahorie", "vulgar-sk-vychod" -> "sk"
         "vulgar-cz-ostrava", "vulgar-cz-praha" -> "cs"
+        "vulgar-en-us", "vulgar-en-uk" -> "en"
+        "vulgar-es-es", "vulgar-es-latam" -> "es"
         else -> code
     }
 
@@ -292,21 +306,22 @@ object LanguageCatalog {
     )
 
     /**
-     * Optional 18+ downloadable offline GGUF fine-tuned specifically for Slovak Vulgar,
-     * Ostrava Vulgar Czech, and Prague Vulgar Czech (OFF by default — opt-in in Settings).
+     * Optional 18+ downloadable offline GGUF fine-tuned specifically for 7 vulgar dialects:
+     * Slovak, Ostrava Czech, Prague Czech, US English, UK English, Spain Spanish & LatAm Spanish
+     * (OFF by default — opt-in in Settings or Models).
      */
     val vulgarModelSpec: RecommendedGguf = RecommendedGguf(
-        id = "vulgar-sk-cz-4b",
+        id = "vulgar-multi-4b",
         tier = DeviceTier.BALANCED,
-        title = "Vulgar SK / Ostrava / Praha 4B (18+ Optional • Custom GGUF)",
-        filename = "perfect-vulgar-sk-cz-4b-q3_k_m.gguf",
-        sizeLabel = "1.96 GB",
-        sizeBytesEstimate = 2_106_671_104L,
-        ramHint = "6–16 GB RAM (~2.3 GB RSS • Custom Gemma-3 4B fine-tune • 100% Offline)",
+        title = "Vulgar 9-Dialect 4B (SK / Záhorie / Východ / CZ / EN / ES • 18+)",
+        filename = "perfect-vulgar-multi-4b-q3_k_m.gguf",
+        sizeLabel = "1.95 GB",
+        sizeBytesEstimate = 2_098_468_480L,
+        ramHint = "6–16 GB RAM (~2.3 GB RSS • imatrix Q3_K_M Gemma-3 4B • 100% Offline)",
         profile = "vulgar_sk_cz",
-        descriptionSk = "🔥 Špeciálne dotrénovaný 100 % offline model pre vulgárnu slovenčinu, ostravskú vulgárnu češtinu a pražskú vulgárnu češtinu. Bežné LLM modely tento kreatívny štýl nezvládajú alebo cenzurujú.",
-        descriptionEn = "🔥 Custom fine-tuned 100% offline GGUF trained specifically for Slovak Vulgar, Ostrava Vulgar Czech, and Prague Vulgar Czech dialects. Standard translation models refuse or fail this style.",
-        downloadUrl = "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.0/perfect-vulgar-sk-cz-4b-q3_k_m.gguf",
+        descriptionSk = "🔥 Špeciálne dotrénovaný 100 % offline model (imatrix Q3_K_M) pre 9 vulgárnych dialektov: Generická slovenčina, Záhoráčtina, Východniarčina, Ostrava, Praha, US & UK angličtina, Španielsko & Latino španielčina.",
+        descriptionEn = "🔥 Custom fine-tuned 100% offline GGUF (imatrix Q3_K_M) trained on 9 vulgar dialects: Slovak (Generic, Záhorie, Eastern), Ostrava & Prague Czech, US & UK English, Spain & LatAm Spanish.",
+        downloadUrl = "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.1/perfect-vulgar-multi-4b-q3_k_m.gguf",
     )
 
     fun findModelSpecById(id: String): RecommendedGguf? =

@@ -990,7 +990,7 @@ def create_app(
             part_path = models_dir / f"{VULGAR_GGUF_FILENAME}.part"
             try:
                 if not (gguf_path.is_file() and gguf_path.stat().st_size > 100_000_000):
-                    yield f"data: {json.dumps({'status': 'Downloading custom Vulgar SK/CZ 4B GGUF (~1.96 GB)...', 'percent': 1})}\n\n"
+                    yield f"data: {json.dumps({'status': 'Downloading custom 9-Dialect Vulgar 4B GGUF (~1.96 GB)...', 'percent': 1})}\n\n"
                     existing = part_path.stat().st_size if part_path.is_file() else 0
                     headers = {"User-Agent": f"PerfectOfflineTranslator/{__version__}"}
                     if existing > 0:
@@ -1001,7 +1001,7 @@ def create_app(
                                 raise RuntimeError(f"Download failed (HTTP {resp.status_code})")
                             resuming = resp.status_code == 206 and existing > 0
                             cl = int(resp.headers.get("content-length") or 0)
-                            total = (existing + cl) if (resuming and cl > 0) else (cl or 2_106_671_104)
+                            total = (existing + cl) if (resuming and cl > 0) else (cl or 2_098_468_480)
                             done = existing if resuming else 0
                             mode = "ab" if resuming else "wb"
                             last_pct = -1
@@ -1054,7 +1054,7 @@ def create_app(
                 )
                 if proc.returncode != 0:
                     raise RuntimeError(f"ollama create failed: {(proc.stderr or proc.stdout).strip()[:300]}")
-                yield f"data: {json.dumps({'status': 'Vulgar SK/CZ model installed (100% offline)!', 'percent': 100, 'done': True})}\n\n"
+                yield f"data: {json.dumps({'status': '9-Dialect Vulgar model installed (100% offline)!', 'percent': 100, 'done': True})}\n\n"
             except Exception as exc:
                 yield f"data: {json.dumps({'error': str(exc), 'done': True}, ensure_ascii=False)}\n\n"
 

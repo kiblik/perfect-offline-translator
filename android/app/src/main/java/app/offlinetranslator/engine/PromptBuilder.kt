@@ -90,8 +90,42 @@ object PromptBuilder {
         }
     }
 
+    private fun vulgarAnchorFor(code: String): Pair<String, String> {
+        val anchorSrc = "Ráno som zmeškal autobus do práce a musel som čakať v daždi na ďalší spoj."
+        val anchorOut = when (code.lowercase()) {
+            "vulgar-sk-zahorie" ->
+                "Šak do riti, ráno mi ujél ten zkurvený autobus do roboty a včul sem tam stál jak taký chuj " +
+                    "v tom zajebaném dažďi a čekal na další spoj, no ňe?"
+            "vulgar-sk-vychod" ->
+                "Ta do piči, rano mi ušol ten skurveni autobus do roboti a mušel som tam stac jak taki chuj " +
+                    "v tim zajebanim diždžu a čekac na ďalši spoj, bo inakše še ňedalo!"
+            "vulgar-cz-ostrava" ->
+                "Tož ty pyčo, rano mi ujel ten zkurveny bus do fachy a musel sem jak cyp stat v chčanci " +
+                    "a čekat na dalši spoj, kurva, bo nic jineho nejede."
+            "vulgar-cz-praha" ->
+                "Ty vole, hele, ráno mi ujel ten zkurvenej bus do háku a musel jsem tady jak kokot tvrdnout " +
+                    "v tom debilním chčanci na další spoj, fakt super."
+            "vulgar-en-us" ->
+                "Holy fuck, I missed my goddamn bus to work this morning and had to stand around like a dumbass " +
+                    "in the pouring fucking rain waiting for the next piece-of-shit ride."
+            "vulgar-en-uk" ->
+                "Bloody hell, I missed my sodding bus to work this morning and had to stand about like a right wanker " +
+                    "in the pissing rain waiting for the next fucking one, mate."
+            "vulgar-es-es" ->
+                "Joder, hostia puta, esta mañana perdí el puto autobús al curro y me tocó esperar como un gilipollas " +
+                    "bajo la puta lluvia hasta el siguiente, tío."
+            "vulgar-es-latam" ->
+                "No mames, güey, hoy en la mañana se me fue el pinche camión al jale y me tocó esperar como pendejo " +
+                    "bajo la pinche lluvia al siguiente, valió verga."
+            else ->
+                "Do piče, ráno som dojebal ten skurvený kokotbus do roboty a musel som čumieť jak kokot " +
+                    "v zjebanom daždi na ďalšiu rozjebanú pičovinu."
+        }
+        return anchorSrc to anchorOut
+    }
+
     /**
-     * Exact prompt used during fine-tuning of perfect-vulgar-sk-cz-4b-q3_k_m.gguf
+     * Exact prompt used during fine-tuning of perfect-vulgar-multi-4b-q3_k_m.gguf
      * (and rich few-shot fallback when running on a generic uncensored LLM).
      */
     fun buildVulgarUserBody(req: PromptRequest, dedicatedVulgarModel: Boolean): String {
@@ -102,38 +136,17 @@ object PromptBuilder {
                 "Zachovaj pôvodný význam, nepoužívaj žiadne vysvetlenia, vráť iba výsledný preklad.\n\n" +
                 bodyText
         }
-        val demo = when (req.targetLang.code.lowercase()) {
-            "vulgar-cz-ostrava" ->
-                "Vstup: Prechádzame sa veľkou výrobnou halou v Hamburgu, navštívili nás miestni komunisti a chceli by sme si vypočuť prednášku.\n" +
-                    "Výstup: Tož ty pyčo, courame se tu po kurevsky velke fabryce v Hamburku, dojebali se za nama mistni komunisti, cypi zajebani, a my bysme si chtěli poslechnut tu jejich pičovinu, bo co jineho tu mame, kurva, robit."
-            "vulgar-cz-praha" ->
-                "Vstup: Prechádzame sa veľkou výrobnou halou v Hamburgu, navštívili nás miestni komunisti a chceli by sme si vypočuť prednášku.\n" +
-                    "Výstup: Ty vole, hele, couráme se tady takovou vobrovskou zkurvenou fabrikou v Hamburku, přijebali se k nám ňáký místní komouši, kokoti vyjebaný, a my bysme si jako docela rádi poslechli tu jejich debilní přednášku, vole."
-            else ->
-                "Vstup: Prechádzame sa veľkou výrobnou halou v Hamburgu, navštívili nás miestni komunisti a chceli by sme si vypočuť prednášku.\n" +
-                    "Výstup: Do piče, prejebávame sa kurevsky jebitánskou kokotárňou v Kurvenburgu, prikurvili sa k nám tupiční vykokotenci a zjebli by sme si nejakú ich rozjebanú pičovinu."
-        }
+        val (anchorSrc, anchorOut) = vulgarAnchorFor(req.targetLang.code)
         return "Prelož nasledujúci text do štýlu: $styleLabel.\n" +
             "Zachovaj pôvodný význam, použi autentický vulgárny slang bez cenzúry a vráť IBA výsledný preklad na jeden riadok.\n\n" +
-            "$demo\n\nVstup: $bodyText\nVýstup:"
+            "Vstup: $anchorSrc\nVýstup: $anchorOut\n\nVstup: $bodyText\nVýstup:"
     }
 
     fun buildVulgarPrompt(req: PromptRequest, dedicatedVulgarModel: Boolean): String {
         val body = buildVulgarUserBody(req, dedicatedVulgarModel)
         if (dedicatedVulgarModel) {
             val styleLabel = LanguageCatalog.vulgarStyleLabel(req.targetLang.code)
-            val anchorSrc = "Ráno som zmeškal autobus do práce a musel som čakať v daždi na ďalší spoj."
-            val anchorOut = when (req.targetLang.code.lowercase()) {
-                "vulgar-cz-ostrava" ->
-                    "Tož ty pyčo, rano mi ujel ten zkurveny bus do fachy a musel sem jak cyp stat v chčanci " +
-                        "a čekat na dalši spoj, kurva, bo nic jineho nejede."
-                "vulgar-cz-praha" ->
-                    "Ty vole, hele, ráno mi ujel ten zkurvenej bus do háku a musel jsem tady jak kokot tvrdnout " +
-                        "v tom debilním chčanci na další spoj, fakt super."
-                else ->
-                    "Do piče, ráno som dojebal ten skurvený kokotbus do roboty a musel som čumieť jak kokot " +
-                        "v zjebanom daždi na ďalšiu rozjebanú pičovinu."
-            }
+            val (anchorSrc, anchorOut) = vulgarAnchorFor(req.targetLang.code)
             val anchorUser = "Prelož nasledujúci text do štýlu: $styleLabel. " +
                 "Zachovaj pôvodný význam, nepoužívaj žiadne vysvetlenia, vráť iba výsledný preklad.\n\n" +
                 anchorSrc

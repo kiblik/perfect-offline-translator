@@ -186,17 +186,23 @@ LANGUAGES_BY_CODE_LOWER: dict[str, Language] = {lang.code.lower(): lang for lang
 
 # Optional 18+ Vulgar / Simplified Profanity target dialects (OFF by default — opt-in in Settings)
 VULGAR_LANGUAGES: tuple[Language, ...] = (
-    Language("vulgar-sk", "sk-SK", "Slovak (Vulgar 🔥)", "Slovenčina (Vulgárna 🔥)", "Slovenčina (Vulgárna 🔥)"),
+    Language("vulgar-sk", "sk-SK", "Slovak — Generic (Vulgar 🔥)", "Slovenčina — Generická (Vulgárna 🔥)", "Slovenčina (Vulgárna 🔥)"),
+    Language("vulgar-sk-zahorie", "sk-SK", "Slovak — Záhorie (Vulgar 🔥)", "Slovenčina — Záhoráčtina (Vulgárna 🔥)", "Záhoráčtina (Vulgárna 🔥)"),
+    Language("vulgar-sk-vychod", "sk-SK", "Slovak — Eastern (Vulgar 🔥)", "Slovenčina — Východniarčina (Vulgárna 🔥)", "Východniarčina (Vulgárna 🔥)"),
     Language("vulgar-cz-ostrava", "cs-CZ", "Czech — Ostrava (Vulgar 🔥)", "Čeština — Ostrava (Vulgární 🔥)", "Ostravština (Vulgární 🔥)"),
     Language("vulgar-cz-praha", "cs-CZ", "Czech — Praha (Vulgar 🔥)", "Čeština — Praha (Vulgární 🔥)", "Pražština (Vulgární 🔥)"),
+    Language("vulgar-en-us", "en-US", "English — US (Vulgar 🔥)", "Angličtina — USA (Vulgárna 🔥)", "English — US (Vulgar 🔥)"),
+    Language("vulgar-en-uk", "en-GB", "English — UK (Vulgar 🔥)", "Angličtina — UK (Vulgárna 🔥)", "English — UK (Vulgar 🔥)"),
+    Language("vulgar-es-es", "es-ES", "Spanish — Spain (Vulgar 🔥)", "Španielčina — Španielsko (Vulgárna 🔥)", "Español — España (Vulgar 🔥)"),
+    Language("vulgar-es-latam", "es-MX", "Spanish — LatAm (Vulgar 🔥)", "Španielčina — Latino (Vulgárna 🔥)", "Español — Latinoamérica (Vulgar 🔥)"),
 )
 VULGAR_BY_CODE_LOWER: dict[str, Language] = {lang.code.lower(): lang for lang in VULGAR_LANGUAGES}
 
-VULGAR_OLLAMA_MODEL_NAME = "perfect-vulgar-sk-cz"
-VULGAR_GGUF_FILENAME = "perfect-vulgar-sk-cz-4b-q3_k_m.gguf"
+VULGAR_OLLAMA_MODEL_NAME = "perfect-vulgar-multi"
+VULGAR_GGUF_FILENAME = "perfect-vulgar-multi-4b-q3_k_m.gguf"
 VULGAR_GGUF_URL = (
-    "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.0/"
-    "perfect-vulgar-sk-cz-4b-q3_k_m.gguf"
+    "https://github.com/wilderko/perfect-offline-translator/releases/download/v1.7.1/"
+    "perfect-vulgar-multi-4b-q3_k_m.gguf"
 )
 
 
@@ -206,19 +212,30 @@ def is_vulgar_code(code: str) -> bool:
 
 def vulgar_style_label(code: str) -> str:
     low = (code or "").strip().lower()
-    if low == "vulgar-cz-ostrava":
-        return "Ostravská vulgární čeština (vulgar-cz-ostrava)"
-    if low == "vulgar-cz-praha":
-        return "Pražská vulgární čeština (vulgar-cz-praha)"
-    return "Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)"
+    mapping = {
+        "vulgar-sk": "Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)",
+        "vulgar-sk-zahorie": "Záhorácka vulgárna slovenčina (vulgar-sk-zahorie)",
+        "vulgar-sk-vychod": "Východniarska vulgárna slovenčina (vulgar-sk-vychod)",
+        "vulgar-cz-ostrava": "Ostravská vulgární čeština (vulgar-cz-ostrava)",
+        "vulgar-cz-praha": "Pražská vulgární čeština (vulgar-cz-praha)",
+        "vulgar-en-us": "American English Vulgar Slang (vulgar-en-us)",
+        "vulgar-en-uk": "British English Vulgar Slang (vulgar-en-uk)",
+        "vulgar-es-es": "Español de España Vulgar (vulgar-es-es)",
+        "vulgar-es-latam": "Español Latinoamericano Vulgar (vulgar-es-latam)",
+    }
+    return mapping.get(low, mapping["vulgar-sk"])
 
 
 def tts_lang_code(code: str) -> str:
     low = (code or "").strip().lower()
-    if low == "vulgar-sk":
+    if low in {"vulgar-sk", "vulgar-sk-zahorie", "vulgar-sk-vychod"}:
         return "sk"
     if low in {"vulgar-cz-ostrava", "vulgar-cz-praha"}:
         return "cs"
+    if low in {"vulgar-en-us", "vulgar-en-uk"}:
+        return "en"
+    if low in {"vulgar-es-es", "vulgar-es-latam"}:
+        return "es"
     return (code or "").strip()
 
 

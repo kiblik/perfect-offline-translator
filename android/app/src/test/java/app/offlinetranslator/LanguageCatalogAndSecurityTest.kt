@@ -523,18 +523,26 @@ class LanguageCatalogAndSecurityTest {
         val decoded = bt.decodeServiceData(svc)
         assertTrue(decoded != null && decoded.first.contentEquals(tag1) && decoded.second == 0x0085)
 
-        // Opt-in 18+ Vulgar Mode (OFF by default -> excluded from standard target list unless opted in)
+        // Opt-in 18+ Vulgar Mode (9 dialects, OFF by default -> excluded from standard target list unless opted in)
         assertEquals(55, LanguageCatalog.targetLanguages(includeVulgar = false).size)
-        assertEquals(58, LanguageCatalog.targetLanguages(includeVulgar = true).size)
-        assertTrue(LanguageCatalog.isVulgarCode("vulgar-sk"))
-        assertTrue(LanguageCatalog.isVulgarCode("vulgar-cz-ostrava"))
-        assertTrue(LanguageCatalog.isVulgarCode("vulgar-cz-praha"))
+        assertEquals(64, LanguageCatalog.targetLanguages(includeVulgar = true).size)
+        listOf(
+            "vulgar-sk", "vulgar-sk-zahorie", "vulgar-sk-vychod",
+            "vulgar-cz-ostrava", "vulgar-cz-praha",
+            "vulgar-en-us", "vulgar-en-uk", "vulgar-es-es", "vulgar-es-latam",
+        ).forEach { assertTrue(LanguageCatalog.isVulgarCode(it)) }
         assertTrue(!LanguageCatalog.isVulgarCode("sk"))
         assertEquals("sk", LanguageCatalog.ttsLangCode("vulgar-sk"))
+        assertEquals("sk", LanguageCatalog.ttsLangCode("vulgar-sk-zahorie"))
+        assertEquals("sk", LanguageCatalog.ttsLangCode("vulgar-sk-vychod"))
         assertEquals("cs", LanguageCatalog.ttsLangCode("vulgar-cz-ostrava"))
         assertEquals("cs", LanguageCatalog.ttsLangCode("vulgar-cz-praha"))
+        assertEquals("en", LanguageCatalog.ttsLangCode("vulgar-en-us"))
+        assertEquals("en", LanguageCatalog.ttsLangCode("vulgar-en-uk"))
+        assertEquals("es", LanguageCatalog.ttsLangCode("vulgar-es-es"))
+        assertEquals("es", LanguageCatalog.ttsLangCode("vulgar-es-latam"))
         assertTrue(LanguageCatalog.vulgarModelSpec.downloadUrl.startsWith("https://github.com/wilderko/perfect-offline-translator/releases/download/"))
-        assertEquals(LanguageCatalog.vulgarModelSpec.id, LanguageCatalog.findModelSpecById("vulgar-sk-cz-4b")?.id)
+        assertEquals(LanguageCatalog.vulgarModelSpec.id, LanguageCatalog.findModelSpecById("vulgar-multi-4b")?.id)
 
         val vReq = PromptRequest(
             text = "Dobrý deň, idem do práce.",
