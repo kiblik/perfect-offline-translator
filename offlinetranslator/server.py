@@ -17,6 +17,7 @@ from flask_cors import CORS
 from . import __app_name__, __version__
 from .config import (
     DATA_DIR,
+    DEFAULT_OLLAMA_HOST,
     DEFAULT_SERVER_HOST,
     DEFAULT_SERVER_PORT,
     IS_PORTABLE,
@@ -30,6 +31,8 @@ from .config import (
     VULGAR_LANGUAGES,
     VULGAR_OLLAMA_MODEL_NAME,
     get_language,
+    load_ollama_config,
+    save_ollama_config,
 )
 from .documents import (
     SUPPORTED_EXTENSIONS,
@@ -41,9 +44,9 @@ from .documents import (
 from .engine import TranslationEngine, TranslationRequest
 from .lang_detect import detect_language
 from .ocr import ocr_and_detect_image, ocr_status
-from .ollama_client import OfflineViolationError, OllamaClient, OllamaConnectionError
+from .ollama_client import OfflineViolationError, OllamaClient, OllamaConnectionError, is_loopback_ollama_url
 from .storage import LocalStorage
-from .stt import OfflineSttManager
+from .stt import OfflineSttManager, TinyLidUnavailableError
 from .tts import OfflineTtsManager
 from . import update_check
 
@@ -108,7 +111,7 @@ def create_app(
     )
 
     store = storage or (engine.storage if engine else LocalStorage())
-    client = ollama or (engine.ollama if engine else OllamaClient())
+    client = ollama or (engine.ollama if engine else OllamaClient(data_dir=store.db_path.parent))
     eng = engine or TranslationEngine(ollama=client, storage=store)
     tts_mgr = OfflineTtsManager()
     stt_mgr = OfflineSttManager()
@@ -834,6 +837,48 @@ def create_app(
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
+    @app.route("/api/stt/spoken-languages", methods=["GET", "POST"])
+    def stt_spoken_languages() -> Response:
+        if request.method == "POST":
+            body = request.get_json(silent=True) or {}
+            langs = body.get("languages")
+            if not isinstance(langs, list):
+                return jsonify({"error": "languages must be a list of 2-8 language codes."}), 400
+            try:
+                updated = stt_mgr.set_spoken_languages([str(x) for x in langs])
+                readiness = stt_mgr.evaluate_readiness()
+                return jsonify({
+                    "spoken_languages": updated,
+                    "tinylid_installed": stt_mgr.is_tinylid_installed(),
+                    "tinyasr_readiness": readiness.to_dict() if readiness else None,
+                })
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+        readiness = stt_mgr.evaluate_readiness()
+        return jsonify({
+            "spoken_languages": stt_mgr.get_spoken_languages(),
+            "tinylid_installed": stt_mgr.is_tinylid_installed(),
+            "tinyasr_readiness": readiness.to_dict() if readiness else None,
+        })
+
+    @app.route("/api/stt/tinylid/download", methods=["POST"])
+    def stt_download_tinylid() -> Response:
+        if _is_network_locked():
+            return jsonify({"error": "Offline Network Lockdown is ON in Settings — TinyLID download is blocked."}), 403
+
+        def generate():
+            try:
+                for ev in stt_mgr.download_tinylid_stream():
+                    yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+            except Exception as exc:
+                yield f"data: {json.dumps({'error': str(exc), 'done': True}, ensure_ascii=False)}\n\n"
+
+        return Response(
+            stream_with_context(generate()),
+            mimetype="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     @app.route("/api/stt/transcribe", methods=["POST"])
     def stt_transcribe() -> Response:
         wav_bytes = b""
@@ -848,13 +893,24 @@ def create_app(
 
         lang_hint = (request.form.get("lang") or request.args.get("lang") or "auto").strip()
         preferred_id = (request.form.get("model_id") or request.args.get("model_id") or "").strip() or None
+        allowed_raw = (request.form.get("allowed") or request.args.get("allowed") or "").strip()
+        allowed_list = [x.strip() for x in allowed_raw.split(",") if x.strip()] if allowed_raw else None
+        vocabulary = (request.form.get("vocabulary") or request.args.get("vocabulary") or "").strip()
         try:
             result = stt_mgr.transcribe_wav_bytes(
                 wav_bytes,
                 lang_hint=lang_hint,
                 preferred_model_id=preferred_id,
+                allowed_languages=allowed_list,
+                vocabulary=vocabulary,
             )
             return jsonify(result)
+        except TinyLidUnavailableError as exc:
+            return jsonify({
+                "code": "TINYLID_REQUIRED",
+                "missing_tinylid": exc.missing_file,
+                "error": str(exc),
+            }), 503
         except RuntimeError as exc:
             code = str(exc)
             if code in {"NO_LOCAL_STT", "NO_STT_MODEL_INSTALLED"}:
@@ -949,6 +1005,7 @@ def create_app(
 
     @app.route("/api/settings", methods=["GET", "POST"])
     def app_settings() -> Response:
+        nonlocal client
         if request.method == "POST":
             body = request.get_json(silent=True) or {}
             if "network_lockdown" in body:
@@ -959,6 +1016,45 @@ def create_app(
                 _set_update_check_enabled(bool(body["update_check"]))
             if "vulgar_mode" in body:
                 _set_vulgar_mode_enabled(bool(body["vulgar_mode"]))
+            # Self-hosted Ollama: validate BEFORE persisting so a bad host can never corrupt config.
+            if any(k in body for k in ("ollama_host", "allow_remote_ollama", "api_key")):
+                current_cfg = load_ollama_config(store.db_path.parent)
+                if isinstance(body.get("ollama_host"), str):
+                    raw_host = body["ollama_host"].strip().rstrip("/")
+                    cand_host = raw_host or DEFAULT_OLLAMA_HOST
+                else:
+                    cand_host = current_cfg["host"]
+                cand_allow = (
+                    bool(body["allow_remote_ollama"])
+                    if "allow_remote_ollama" in body
+                    else current_cfg["allow_remote"]
+                )
+                if "api_key" in body:
+                    cand_key = str(body["api_key"] or "").strip()
+                else:
+                    cand_key = current_cfg["api_key"]
+
+                if _is_network_locked() and not is_loopback_ollama_url(cand_host):
+                    return jsonify(
+                        {"error": "Offline Network Lockdown is ON — non-loopback Ollama hosts are blocked."}
+                    ), 403
+                try:
+                    new_client = OllamaClient(
+                        base_url=cand_host,
+                        allow_non_loopback=cand_allow,
+                        api_key=cand_key,
+                    )
+                except (OfflineViolationError, ValueError) as exc:
+                    return jsonify({"error": str(exc)}), 400
+                save_ollama_config(
+                    host=cand_host,
+                    allow_remote=cand_allow,
+                    api_key=cand_key if "api_key" in body else None,
+                    data_dir=store.db_path.parent,
+                )
+                client = new_client
+                eng.ollama = new_client
+        cfg = load_ollama_config(store.db_path.parent)
         return jsonify(
             {
                 "network_lockdown": _is_network_locked(),
@@ -970,6 +1066,11 @@ def create_app(
                 "ocr": ocr_status(),
                 "tts_installed_count": len(tts_mgr.list_installed_ids()),
                 "stt_installed_count": len(stt_mgr.list_installed_ids()),
+                "ollama_host": cfg["host"],
+                "allow_remote_ollama": cfg["allow_remote"],
+                "ollama_remote": not is_loopback_ollama_url(cfg["host"]) and cfg["allow_remote"],
+                # Never echo the secret to the browser; expose presence only.
+                "ollama_has_api_key": bool(cfg["api_key"]),
             }
         )
 

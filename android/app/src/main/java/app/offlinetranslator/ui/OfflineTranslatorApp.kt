@@ -164,6 +164,9 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
             onToggleNetworkLockdown = vm::setNetworkLockdown,
             onToggleVulgarMode = vm::setVulgarModeEnabled,
             onDownloadVulgarModel = { vm.downloadRecommendedModel(LanguageCatalog.vulgarModelSpec, isAuto = false) },
+            onToggleSpokenLanguage = vm::toggleSpokenLanguage,
+            onMakePrimarySpokenLanguage = vm::makePrimarySpokenLanguage,
+            onDownloadTinyLid = { vm.downloadTinyLid() },
             onSelectUiLang = vm::setUiLang,
             onOpenDonate = { showDonateDialog = true },
             onDismiss = { showSettingsDialog = false },
@@ -348,7 +351,7 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
                 add(sttPrompt.recommended)
                 SttModelCatalog.recommendedTinyAsrForLanguage(state.sourceLang)?.let { if (it.id != sttPrompt.recommended.id) add(it) }
                 SttModelCatalog.findById("tinyasr-pl-cs-sk")?.let { if (none { x -> x.id == it.id }) add(it) }
-                SttModelCatalog.findById("tinyasr-en")?.let { if (none { x -> x.id == it.id }) add(it) }
+                SttModelCatalog.findById("tinyasr-en-es-it-pt")?.let { if (none { x -> x.id == it.id }) add(it) }
                 SttModelCatalog.findById("parakeet-tdt-0.6b-v3")?.let { if (none { x -> x.id == it.id }) add(it) }
                 SttModelCatalog.findById("whisper-turbo")?.let { if (none { x -> x.id == it.id }) add(it) }
             }.take(4)
@@ -393,6 +396,41 @@ fun OfflineTranslatorScreen(vm: TranslatorViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = vm::dismissSttPrompt) {
+                    Text(s.cancelBtn)
+                }
+            },
+        )
+    }
+
+    state.pendingTinyLidPrompt?.let { lidPrompt ->
+        val langNames = lidPrompt.coveredLanguages.joinToString(", ") { code ->
+            LanguageCatalog.displayName(LanguageCatalog.find(code), s.code)
+        }
+        AlertDialog(
+            onDismissRequest = vm::dismissTinyLidPrompt,
+            title = { Text(s.tinyLidPromptTitle, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(s.tinyLidPromptBody, style = MaterialTheme.typography.bodySmall)
+                    if (langNames.isNotBlank()) {
+                        Text(
+                            text = "TinyASR · $langNames",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = vm::confirmDownloadTinyLid, enabled = !state.networkLockdown) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.tinyLidDownloadBtn)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::dismissTinyLidPrompt) {
                     Text(s.cancelBtn)
                 }
             },
@@ -1302,6 +1340,16 @@ private fun TargetOutputCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
+            state.tinyAsrReadiness?.let { r ->
+                Text(
+                    text = "🎤 ${r.statusDisplay}" + if (r.requiresLid && !r.lidInstalled) " • ${s.tinyLidMissingBadge}" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (r.isReady) extras.statusGreen else MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -2621,6 +2669,81 @@ private fun ModelsTab(
             }
         }
 
+        state.tinyAsrReadiness?.let { r ->
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (r.isReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "⚡ ${r.statusDisplay}" +
+                            if (r.selectedCompanions.isNotEmpty()) " (+${r.selectedCompanions.size} companion)" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (r.isReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    if (state.downloadingTinyLid) {
+                        Text(state.tinyLidLabel, style = MaterialTheme.typography.labelSmall)
+                        LinearProgressIndicator(progress = { state.tinyLidProgress }, modifier = Modifier.fillMaxWidth())
+                    } else if (r.requiresLid && !r.lidInstalled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = s.tinyLidMissingBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = { vm.downloadTinyLid() },
+                                enabled = !state.networkLockdown,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(s.tinyLidDownloadBtn, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    } else if (r.requiresLid && r.lidInstalled) {
+                        Text(
+                            text = s.tinyLidInstalledBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.downloadingSttId != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "🎤 ${state.sttDownloadLabel}",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = vm::cancelSttDownload) { Text(s.cancelBtn) }
+                    }
+                    LinearProgressIndicator(
+                        progress = { state.sttDownloadProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
         OutlinedTextField(
             value = sttQuery,
             onValueChange = { sttQuery = it },
@@ -2725,33 +2848,6 @@ private fun ModelsTab(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
-        if (state.downloadingSttId != null) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "🎤 ${state.sttDownloadLabel}",
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = vm::cancelSttDownload) { Text(s.cancelBtn) }
-                    }
-                    LinearProgressIndicator(
-                        progress = { state.sttDownloadProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
 
         if (state.downloadingVoiceId != null) {
             Card(

@@ -166,7 +166,12 @@ class LanguageCatalogAndSecurityTest {
             stt.pickInstalled(setOf("parakeet-tdt-0.6b-v3", "whisper-turbo"), null, "ja")?.id
         )
         assertTrue(stt.SILERO_VAD_URL.startsWith("https://github.com/k2-fsa/sherpa-onnx/"))
-        assertTrue(stt.TINYLID_URL.startsWith("https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/"))
+        assertEquals(
+            "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/tinylid.bin.gz",
+            stt.TINYLID_URL,
+        )
+        assertEquals(3_877_996L, stt.TINYLID_EXACT_BYTES)
+        assertEquals("40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876", stt.TINYLID_SHA256)
         for (m in stt.models) {
             assertTrue(
                 m.downloadUrl.startsWith("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/") ||
@@ -553,5 +558,245 @@ class LanguageCatalogAndSecurityTest {
         val dedicatedPrompt = PromptBuilder.buildOnDevicePrompt(vReq, "vulgar_sk_cz")
         assertTrue(dedicatedPrompt.startsWith("<start_of_turn>user\nPrelož nasledujúci text do štýlu: Slovenský vulgárny simplifikovaný jazyk (vulgar-sk)."))
         assertTrue(dedicatedPrompt.endsWith("<end_of_turn>\n<start_of_turn>model\n"))
+    }
+
+    @Test
+    fun v172BitChatBlePacketCodecAndFragmentationReassembly() {
+        val bt = app.offlinetranslator.engine.BluetoothDiscussionMesh
+        val senderId = 0x1122334455667788L
+        val msgId = 0x0102030405060708L
+        val (roomKey, _) = bt.deriveRoomKeyAndTag("7742")
+
+        val body = """{"n":"Pixel","l":"sk","m":"Ahoj všetci cez BitChat BLE Mesh!","ts":1700000000000}"""
+            .toByteArray(Charsets.UTF_8)
+        val encrypted = bt.encryptPayload(roomKey, body)
+        val wire = bt.encodeBitChatPacket(
+            type = bt.TYPE_MESSAGE,
+            ttl = bt.DEFAULT_TTL,
+            flags = bt.FLAG_ENCRYPTED_GCM,
+            senderId = senderId,
+            msgId = msgId,
+            payload = encrypted,
+        )
+
+        val decoded = bt.decodeBitChatPacket(wire)
+        assertTrue(decoded != null)
+        assertEquals(bt.PROTOCOL_VERSION, decoded!!.version)
+        assertEquals(bt.TYPE_MESSAGE, decoded.type)
+        assertEquals(7, decoded.ttl)
+        assertEquals(senderId, decoded.senderId)
+        assertEquals(msgId, decoded.msgId)
+        val decrypted = bt.decryptPayload(roomKey, decoded.payload)
+        assertTrue(decrypted != null && decrypted.contentEquals(body))
+
+        // At negotiated MTU 517, packet fits in a single ATT frame (no fragmentation overhead)
+        val single = bt.fragmentForMtu(wire, mtu = 517, senderId = senderId, fragId = 99L)
+        assertEquals(1, single.size)
+        assertTrue(single[0].contentEquals(wire))
+
+        // At constrained MTU 64, packet splits into TYPE_FRAGMENT frames and reassembles even out-of-order!
+        val frags = bt.fragmentForMtu(wire, mtu = 64, senderId = senderId, fragId = 4242L)
+        assertTrue("Expected >= 3 fragments at MTU 64, got ${frags.size}", frags.size >= 3)
+        val reassembler = app.offlinetranslator.engine.BitChatFragmentReassembler()
+        var reassembled: ByteArray? = null
+        for (f in frags.reversed()) {
+            val fp = bt.decodeBitChatPacket(f)!!
+            assertEquals(bt.TYPE_FRAGMENT, fp.type)
+            reassembled = reassembler.feed(fp.payload, nowMs = 1_000L)
+        }
+        assertTrue(reassembled != null && reassembled.contentEquals(wire))
+
+        // At minimum legacy MTU 23 (20B ATT payload), compact 0xFE chunks all stay <= 20 bytes
+        val tinyFrags = bt.fragmentForMtu(wire, mtu = 23, senderId = senderId, fragId = 55L)
+        assertTrue(tinyFrags.size > 5)
+        assertTrue(tinyFrags.all { it.size <= 20 && it[0] == 0xFE.toByte() })
+    }
+
+    @Test
+    fun v172TinyAsrFilenameParsingMultiPackRoutingAndReadiness() {
+        val planner = app.offlinetranslator.engine.TinyAsrRoutePlanner
+
+        // 1) Pack filename language parsing (valid multi-language, case-insensitivity, legacy iw->he, rejecting invalid)
+        assertEquals(listOf("pl", "cs", "sk"), planner.parsePackFilenameLangs("pl-cs-sk.tzf.gz"))
+        assertEquals(listOf("en", "es", "it", "pt"), planner.parsePackFilenameLangs("EN-ES-IT-PT.TZF.GZ"))
+        assertEquals(listOf("he", "en"), planner.parsePackFilenameLangs("iw-en.tzf.gz"))
+        assertEquals(listOf("vi"), planner.parsePackFilenameLangs("vi.tzf.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("tinylid.bin.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("silero_vad.onnx.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("pl-cs-sk.tzf"))
+        assertEquals(null, planner.parsePackFilenameLangs("en--de.tzf.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("-en.tzf.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("123-en.tzf.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("model.tzf.gz"))
+        assertEquals(null, planner.parsePackFilenameLangs("asr-vad.tzf.gz"))
+
+        // 2) 2-pack and 3-pack routing strictly in user's `allowed` order (including companion language first!)
+        val compEn = app.offlinetranslator.engine.TinyAsrRoutePlanner.CompanionPack(
+            id = "tinyasr-en-es-it-pt", filename = "en-es-it-pt.tzf.gz", langs = listOf("en", "es", "it", "pt"),
+        )
+        val compDe = app.offlinetranslator.engine.TinyAsrRoutePlanner.CompanionPack(
+            id = "tinyasr-fr-de", filename = "fr-de.tzf.gz", langs = listOf("fr", "de"),
+        )
+        val plan2 = planner.planPackRoutes(
+            activeLangs = listOf("pl", "cs", "sk"),
+            companions = listOf(compDe, compEn),
+            allowed = listOf("en", "sk"),
+            hint = null,
+            activeId = "tinyasr-pl-cs-sk",
+        )
+        assertEquals(listOf("en", "sk"), plan2.coveredLanguages)
+        assertEquals(1, plan2.routes[0].ownerPack) // companion language listed first -> routes[0] is "en"!
+        assertEquals("tinyasr-en-es-it-pt", plan2.routes[0].packId)
+        assertEquals(0, plan2.routes[1].ownerPack) // active pack owns "sk"
+        assertEquals(1, plan2.selectedCompanions.size)
+
+        val plan3 = planner.planPackRoutes(
+            activeLangs = listOf("pl", "cs", "sk"),
+            companions = listOf(compDe, compEn),
+            allowed = listOf("de", "en", "sk"),
+            hint = null,
+            activeId = "tinyasr-pl-cs-sk",
+        )
+        assertEquals(listOf("de", "en", "sk"), plan3.coveredLanguages)
+        assertEquals(listOf("tinyasr-fr-de", "tinyasr-en-es-it-pt", "tinyasr-pl-cs-sk"), plan3.routes.map { it.packId })
+        assertEquals(2, plan3.selectedCompanions.size)
+
+        // 3) Greedy cover preference (picking a pack covering 2 uncovered langs over one covering 1) + max_packs cap
+        val compSingleEarly = app.offlinetranslator.engine.TinyAsrRoutePlanner.CompanionPack(
+            id = "a-en", filename = "a-en.tzf.gz", langs = listOf("en"),
+        )
+        val compMultiLate = app.offlinetranslator.engine.TinyAsrRoutePlanner.CompanionPack(
+            id = "z-en-es", filename = "z-en-es.tzf.gz", langs = listOf("en", "es"),
+        )
+        val greedyPlan = planner.planPackRoutes(
+            activeLangs = listOf("pl", "cs", "sk"),
+            companions = listOf(compSingleEarly, compMultiLate),
+            allowed = listOf("sk", "en", "es"),
+            hint = null,
+            maxPacks = 2,
+            activeId = "tinyasr-pl-cs-sk",
+        )
+        assertEquals(listOf("sk", "en", "es"), greedyPlan.coveredLanguages)
+        assertEquals(listOf("z-en-es"), greedyPlan.selectedCompanions.map { it.id })
+
+        // max_packs = 2 cap prevents loading a 2nd companion when 3 packs would be needed
+        val cappedPlan = planner.planPackRoutes(
+            activeLangs = listOf("pl", "cs", "sk"),
+            companions = listOf(compEn, compDe),
+            allowed = listOf("sk", "en", "de"),
+            hint = null,
+            maxPacks = 2,
+            activeId = "tinyasr-pl-cs-sk",
+        )
+        assertEquals(listOf("sk", "en"), cappedPlan.coveredLanguages)
+        assertEquals(1, cappedPlan.selectedCompanions.size)
+        assertEquals("tinyasr-en-es-it-pt", cappedPlan.selectedCompanions[0].id)
+
+        // 4) Single-language hint NEVER loads companion packs
+        val singleHintPlan = planner.planPackRoutes(
+            activeLangs = listOf("pl", "cs", "sk"),
+            companions = listOf(compEn, compDe),
+            allowed = emptyList(),
+            hint = "sk",
+            activeId = "tinyasr-pl-cs-sk",
+        )
+        assertEquals(emptyList<Any>(), singleHintPlan.selectedCompanions)
+        assertEquals(listOf("sk"), singleHintPlan.coveredLanguages)
+
+        val singleAllowedPlan = planner.planPackRoutes(
+            activeLangs = listOf("pl", "cs", "sk"),
+            companions = listOf(compEn, compDe),
+            allowed = listOf("en"),
+            hint = null,
+            activeId = "tinyasr-pl-cs-sk",
+        )
+        assertEquals(emptyList<Any>(), singleAllowedPlan.selectedCompanions)
+
+        // 5) RestrictedLidDetector: iw->he normalization, short-clip <4800 fallback, strict candidate check, fail-closed
+        var detectCalls = 0
+        val fakeBackend = object : app.offlinetranslator.engine.LidModelBackend {
+            var nextReturn: String? = "en"
+            override fun languages(): List<String> = listOf("sk", "en", "cs", "he", "de")
+            override fun detect(samples: FloatArray, candidates: List<String>, minSpeechSamples: Int): String? {
+                detectCalls++
+                return nextReturn
+            }
+            override fun close() {}
+        }
+        val det = app.offlinetranslator.engine.RestrictedLidDetector(fakeBackend, listOf("sk", "iw"))
+        assertEquals(listOf("sk", "he"), det.candidates)
+        assertEquals("sk", det.previous)
+        // Short clip (<4800 samples) must NOT invoke backend and must return `previous` ("sk")
+        val shortSpeech = FloatArray(3200) { 0.5f }
+        assertEquals("sk", det.detect(shortSpeech))
+        assertEquals(0, detectCalls)
+        // Long clip (>=4800 samples) returning unlisted "cs" must NOT escape candidate list
+        val longSpeech = FloatArray(6400) { 0.5f }
+        fakeBackend.nextReturn = "cs"
+        assertEquals("sk", det.detect(longSpeech))
+        assertEquals(1, detectCalls)
+        // Long clip returning allowed "iw" normalizes to "he" and updates `previous`
+        fakeBackend.nextReturn = "iw"
+        assertEquals("he", det.detect(longSpeech))
+        assertEquals("he", det.previous)
+        // Next short clip uses updated `previous` ("he")
+        assertEquals("he", det.detect(shortSpeech))
+        assertEquals(2, detectCalls)
+        // Fail closed when candidate is unsupported by tinylid model
+        var threwUnsupported = false
+        try {
+            app.offlinetranslator.engine.RestrictedLidDetector(fakeBackend, listOf("sk", "zz"))
+        } catch (_: app.offlinetranslator.engine.TinyLidUnavailableException) {
+            threwUnsupported = true
+        }
+        assertTrue(threwUnsupported)
+
+        // 6) Readiness checks with 2 and 3 installed packs before/after tinylid.bin.gz is installed
+        val r2Before = planner.evaluateReadiness(
+            activePackId = "tinyasr-pl-cs-sk",
+            activeLangs = listOf("pl", "cs", "sk"),
+            installedCompanions = listOf(compEn),
+            allowedLanguages = listOf("sk", "en"),
+            lidInstalled = false,
+            uiLangCode = "en",
+        )
+        assertEquals(listOf("sk", "en"), r2Before.coveredLanguages)
+        assertTrue(r2Before.requiresLid)
+        assertTrue(!r2Before.isReady)
+        assertEquals("TinyASR · Slovak, English", r2Before.statusDisplay)
+
+        val r2After = planner.evaluateReadiness(
+            activePackId = "tinyasr-pl-cs-sk",
+            activeLangs = listOf("pl", "cs", "sk"),
+            installedCompanions = listOf(compEn),
+            allowedLanguages = listOf("sk", "en"),
+            lidInstalled = true,
+            uiLangCode = "en",
+        )
+        assertTrue(r2After.isReady)
+        assertEquals("TinyASR · Slovak, English", r2After.statusDisplay)
+
+        val r3Before = planner.evaluateReadiness(
+            activePackId = "tinyasr-pl-cs-sk",
+            activeLangs = listOf("pl", "cs", "sk"),
+            installedCompanions = listOf(compEn, compDe),
+            allowedLanguages = listOf("sk", "en", "de"),
+            lidInstalled = false,
+            uiLangCode = "en",
+        )
+        assertEquals(listOf("sk", "en", "de"), r3Before.coveredLanguages)
+        assertEquals(2, r3Before.selectedCompanions.size)
+        assertTrue(r3Before.requiresLid && !r3Before.isReady)
+        assertEquals("TinyASR · Slovak, English, German", r3Before.statusDisplay)
+
+        val r3After = planner.evaluateReadiness(
+            activePackId = "tinyasr-pl-cs-sk",
+            activeLangs = listOf("pl", "cs", "sk"),
+            installedCompanions = listOf(compEn, compDe),
+            allowedLanguages = listOf("sk", "en", "de"),
+            lidInstalled = true,
+            uiLangCode = "en",
+        )
+        assertTrue(r3After.isReady)
     }
 }

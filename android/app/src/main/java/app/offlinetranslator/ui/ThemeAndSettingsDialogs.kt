@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -33,9 +36,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -55,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.offlinetranslator.TranslatorUiState
 import app.offlinetranslator.engine.LanguageCatalog
+import app.offlinetranslator.engine.TinyAsrRoutePlanner
 
 /**
  * Interactive visual swatch preview card for Carbon / Snow / Neon Cypherpunk themes.
@@ -241,6 +247,7 @@ fun ThemeOnboardingDialog(
 /**
  * Full Settings modal: Theme Switcher + Offline Network Lockdown + Android OS Network Permission shortcut + Highlight-to-Translate guide.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsDialog(
     state: TranslatorUiState,
@@ -249,6 +256,9 @@ fun SettingsDialog(
     onToggleNetworkLockdown: (Boolean) -> Unit,
     onToggleVulgarMode: (Boolean) -> Unit,
     onDownloadVulgarModel: () -> Unit,
+    onToggleSpokenLanguage: (String) -> Unit,
+    onMakePrimarySpokenLanguage: (String) -> Unit,
+    onDownloadTinyLid: () -> Unit,
     onSelectUiLang: (String) -> Unit,
     onOpenDonate: () -> Unit,
     onDismiss: () -> Unit,
@@ -336,14 +346,23 @@ fun SettingsDialog(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(s.readinessTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        val asrReady = state.installedSttIds.isNotEmpty() && (state.tinyAsrReadiness?.isReady != false)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             ReadinessPill("LLM", state.installedModels.isNotEmpty(), Modifier.weight(1f))
                             ReadinessPill("TTS", state.installedVoiceIds.isNotEmpty(), Modifier.weight(1f))
-                            ReadinessPill("ASR", state.installedSttIds.isNotEmpty(), Modifier.weight(1f))
+                            ReadinessPill("ASR", asrReady, Modifier.weight(1f))
                             ReadinessPill("OCR", state.installedOcrLangs.isNotEmpty(), Modifier.weight(1f))
+                        }
+                        state.tinyAsrReadiness?.let { r ->
+                            Text(
+                                text = "🎤 ${r.statusDisplay}" + if (r.requiresLid && !r.lidInstalled) " • ${s.tinyLidMissingBadge}" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (r.isReady) extras.statusGreen else MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
@@ -470,6 +489,123 @@ fun SettingsDialog(
                                     Spacer(Modifier.width(6.dp))
                                     Text("${s.vulgarDownloadBtn} (${vulgarSpec.sizeLabel})")
                                 }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = extras.cardBorder)
+
+                // 2.6) Languages I speak (TinyASR Multi-Pack Routing & Restricted TinyLID)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = extras.subtleSurface,
+                    border = BorderStroke(1.dp, extras.cardBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "🎤 ${s.spokenLangsTitle}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = s.spokenLangsSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        // Ordered active spoken languages (#1 is primary short-clip fallback)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            state.spokenLanguages.forEachIndexed { idx, code ->
+                                val info = LanguageCatalog.find(code)
+                                val label = LanguageCatalog.displayName(info, s.code)
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        if (idx > 0) onMakePrimarySpokenLanguage(code)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (idx == 0) "$label (${s.spokenLangsPrimaryTag})" else "${idx + 1}. $label",
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    },
+                                    leadingIcon = if (idx > 0) {
+                                        { Icon(Icons.Default.ArrowUpward, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                    } else null,
+                                    trailingIcon = if (state.spokenLanguages.size > TinyAsrRoutePlanner.MIN_SPOKEN_LANGUAGES) {
+                                        {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clickable { onToggleSpokenLanguage(code) },
+                                            )
+                                        }
+                                    } else null,
+                                )
+                            }
+                        }
+
+                        // Quick-add selector for additional TinyASR languages (up to 8)
+                        if (state.spokenLanguages.size < TinyAsrRoutePlanner.MAX_SPOKEN_LANGUAGES) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                TinyAsrRoutePlanner.TINYASR_SELECTABLE_LANG_CODES
+                                    .filter { it !in state.spokenLanguages }
+                                    .take(16)
+                                    .forEach { code ->
+                                        val info = LanguageCatalog.find(code)
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { onToggleSpokenLanguage(code) },
+                                            label = {
+                                                Text(
+                                                    text = "+ ${LanguageCatalog.displayName(info, s.code)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            },
+                                        )
+                                    }
+                            }
+                        }
+
+                        // TinyLID status + one-time 3.9 MB download button
+                        if (state.downloadingTinyLid) {
+                            Text(
+                                text = state.tinyLidLabel.ifBlank { "Downloading TinyLID (3.9 MB)..." },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            LinearProgressIndicator(
+                                progress = { state.tinyLidProgress },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else if (state.tinyLidInstalled) {
+                            Text(
+                                text = s.tinyLidInstalledBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extras.statusGreen,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        } else if (state.spokenLanguages.size >= 2) {
+                            Button(
+                                onClick = onDownloadTinyLid,
+                                enabled = !state.networkLockdown,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.tinyLidDownloadBtn)
                             }
                         }
                     }

@@ -46,17 +46,25 @@ data class SttResult(
 class OfflineSttEngine(private val context: Context) {
     private val tag = "OfflineSttEngine"
     val sttDir: File = File(context.filesDir, "stt_models").apply { mkdirs() }
+    /** Auxiliary directory strictly separate from speech packs so tinylid.bin.gz is never listed as a speech model. */
+    val sttAuxDir: File = File(context.filesDir, "stt_aux").apply { mkdirs() }
     private val vadFile: File = File(sttDir, SttModelCatalog.SILERO_VAD_FILENAME)
     private val tinyAsrVadFile: File = File(sttDir, SttModelCatalog.TINYASR_VAD_FILENAME)
-    private val tinyLidFile: File = File(sttDir, SttModelCatalog.TINYLID_FILENAME)
+    val tinyLidFile: File = File(sttAuxDir, SttModelCatalog.TINYLID_FILENAME)
+
+    private data class LoadedTinyAsrPack(
+        val id: String,
+        val handle: Long,
+        val langs: List<String>,
+    )
 
     private val asrMutex = Mutex()
     private var loadedKey: String? = null
     private var loadedRecognizer: OfflineRecognizer? = null
-    private var loadedTinyAsrId: String? = null
-    private var loadedTinyAsrHandle: Long = 0L
-    private var loadedTinyAsrLangs: List<String> = emptyList()
-    private var loadedTinyLidHandle: Long = 0L
+    private var loadedTinyAsrSignature: String? = null
+    private val loadedTinyAsrPacks = mutableListOf<LoadedTinyAsrPack>()
+    private var loadedTinyAsrRoutes: List<TinyAsrRoutePlanner.PackRoute> = emptyList()
+    private var loadedRestrictedLid: RestrictedLidDetector? = null
 
     private val stopRequested = AtomicBoolean(false)
 
@@ -85,13 +93,139 @@ class OfflineSttEngine(private val context: Context) {
         if (loadedKey?.startsWith(modelId) == true) {
             unloadRecognizerLocked()
         }
-        if (loadedTinyAsrId == modelId) {
+        if (loadedTinyAsrPacks.any { it.id == modelId }) {
             unloadTinyAsrLocked()
         }
         val dir = File(sttDir, modelId)
         if (dir.canonicalFile.parentFile == sttDir.canonicalFile && dir.exists()) {
             dir.deleteRecursively()
         }
+    }
+
+    fun isTinyLidInstalled(): Boolean =
+        tinyLidFile.isFile && tinyLidFile.length() == SttModelCatalog.TINYLID_EXACT_BYTES
+
+    fun verifyTinyLidIntegrity(): Boolean =
+        TinyAsrRoutePlanner.verifyTinyLidFile(tinyLidFile)
+
+    /**
+     * One-time HTTPS download of the pinned Apache-2.0 `tinylid.bin.gz` (~3.9 MB) into the separate
+     * auxiliary directory `stt_aux/`, verified against exact byte size (3877996) and SHA-256.
+     */
+    suspend fun downloadTinyLid(
+        onProgress: (progress: Float, label: String) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        NetworkGuard.assertNetworkAllowed("TinyLID language detector download")
+        sttAuxDir.mkdirs()
+        if (verifyTinyLidIntegrity()) {
+            onProgress(1f, "TinyLID ready (100% offline)")
+            return@withContext tinyLidFile
+        }
+        val partFile = File(sttAuxDir, "${SttModelCatalog.TINYLID_FILENAME}.part")
+        try {
+            onProgress(0.05f, "Downloading TinyLID language detector (3.9 MB)...")
+            var lastReport = 0L
+            downloadHttpsFile(SttModelCatalog.TINYLID_URL, partFile) { got, total ->
+                val denom = if (total > 0L) total else SttModelCatalog.TINYLID_EXACT_BYTES
+                val now = System.currentTimeMillis()
+                if (now - lastReport > 150) {
+                    lastReport = now
+                    val pct = 0.05f + (got.toFloat() / denom.toFloat()).coerceIn(0f, 1f) * 0.85f
+                    onProgress(
+                        pct,
+                        "TinyLID: %.1f / %.1f MB".format(got / (1024.0 * 1024.0), denom / (1024.0 * 1024.0)),
+                    )
+                }
+            }
+            if (!coroutineContext.isActive) {
+                partFile.delete()
+                error("TinyLID download cancelled.")
+            }
+            onProgress(0.94f, "Verifying TinyLID SHA-256...")
+            val actualSize = partFile.length()
+            if (actualSize != SttModelCatalog.TINYLID_EXACT_BYTES) {
+                partFile.delete()
+                error("TinyLID size mismatch: expected ${SttModelCatalog.TINYLID_EXACT_BYTES} bytes, got $actualSize.")
+            }
+            val actualSha = TinyAsrRoutePlanner.sha256Hex(partFile)
+            if (!actualSha.equals(SttModelCatalog.TINYLID_SHA256, ignoreCase = true)) {
+                partFile.delete()
+                error("TinyLID SHA-256 verification failed.")
+            }
+            if (tinyLidFile.exists()) tinyLidFile.delete()
+            if (!partFile.renameTo(tinyLidFile)) {
+                partFile.copyTo(tinyLidFile, overwrite = true)
+                partFile.delete()
+            }
+            // Remove any legacy uncompressed tinylid.bin left inside stt_models/
+            runCatching { File(sttDir, "tinylid.bin").delete() }
+            asrMutex.withLock {
+                // Force reload so newly-installed detector is picked up cleanly on next utterance
+                unloadTinyAsrLocked()
+            }
+            onProgress(1f, "TinyLID ready (100% offline)")
+            tinyLidFile
+        } catch (t: Throwable) {
+            partFile.delete()
+            throw t
+        }
+    }
+
+    /**
+     * Discover installed companion TinyASR packs in `sttDir` (catalog dirs + any standalone `<langs>.tzf.gz` files)
+     * without decompressing unneeded packs, pre-filtering via `parsePackFilenameLangs`.
+     */
+    fun discoverInstalledTinyAsrCompanions(activePackId: String? = null): List<TinyAsrRoutePlanner.CompanionPack> {
+        val installedIds = listInstalledModelIds()
+        val seenIds = HashSet<String>()
+        val out = mutableListOf<TinyAsrRoutePlanner.CompanionPack>()
+
+        for (pack in SttModelCatalog.models) {
+            if (pack.type != SttModelType.TINY_ASR) continue
+            if (pack.id == activePackId || pack.id !in installedIds) continue
+            val parsedLangs = TinyAsrRoutePlanner.parsePackFilenameLangs(pack.archiveName)
+                ?: pack.coveredLanguages.orEmpty().map { TinyAsrRoutePlanner.normalizeLangCode(it) }.distinct()
+            if (parsedLangs.isNotEmpty()) {
+                out.add(TinyAsrRoutePlanner.CompanionPack(id = pack.id, filename = pack.archiveName, langs = parsedLangs))
+                seenIds.add(pack.archiveName.lowercase())
+            }
+        }
+
+        // Also support standalone `<lang1>-<lang2>.tzf.gz` files directly in `sttDir`
+        sttDir.listFiles()?.forEach { f ->
+            if (!f.isFile) return@forEach
+            if (f.name.lowercase() in seenIds) return@forEach
+            if (f.name == activePackId) return@forEach
+            val parsed = TinyAsrRoutePlanner.parsePackFilenameLangs(f.name) ?: return@forEach
+            out.add(TinyAsrRoutePlanner.CompanionPack(id = f.name, filename = f.name, langs = parsed))
+            seenIds.add(f.name.lowercase())
+        }
+
+        return out.sortedWith(compareBy({ it.filename.lowercase() }, { it.filename }, { it.id }))
+    }
+
+    /**
+     * Mirrors `planPackRoutes` in the UI/readiness layer so status text and readiness checks account
+     * for active + installed companion packs and `tinylid.bin.gz`.
+     */
+    fun evaluateTinyAsrReadiness(
+        activePack: SttModelPack,
+        allowedLanguages: List<String>,
+        hint: String? = null,
+        uiLangCode: String = "en",
+    ): TinyAsrRoutePlanner.TinyAsrReadiness {
+        val activeLangs = TinyAsrRoutePlanner.parsePackFilenameLangs(activePack.archiveName)
+            ?: activePack.coveredLanguages.orEmpty().map { TinyAsrRoutePlanner.normalizeLangCode(it) }.distinct()
+        val companions = discoverInstalledTinyAsrCompanions(activePackId = activePack.id)
+        return TinyAsrRoutePlanner.evaluateReadiness(
+            activePackId = activePack.id,
+            activeLangs = activeLangs,
+            installedCompanions = companions,
+            allowedLanguages = allowedLanguages,
+            hint = hint,
+            lidInstalled = isTinyLidInstalled(),
+            uiLangCode = uiLangCode,
+        )
     }
 
     fun stopRecording() {
@@ -203,27 +337,16 @@ class OfflineSttEngine(private val context: Context) {
                 runCatching { tinyAsrVadFile.copyTo(vadFile, overwrite = true) }
             }
 
-            // 2) Ensure TinyLID 78-language spoken language detector (3.7 MB)
-            if (!tinyLidFile.isFile || tinyLidFile.length() < 500_000L) {
-                onProgress(0.08f, "Downloading TinyLID language detector (3.7 MB)...")
-                val lidGz = File(sttDir, "tinylid.bin.gz.part")
-                try {
-                    downloadHttpsFile(SttModelCatalog.TINYLID_URL, lidGz) { _, _ -> }
-                    gunzipFileSafely(lidGz, tinyLidFile, maxBytes = 25L * 1024L * 1024L)
-                } finally {
-                    lidGz.delete()
-                }
-            }
-
-            // 3) Download compressed .tzf.gz model (~30–38 MB)
-            onProgress(0.14f, "Downloading ${pack.title}...")
+            // 2) Download compressed .tzf.gz model (~30–38 MB)
+            // Note: `tinylid.bin.gz` is stored strictly in `stt_aux/` and downloaded on demand when 2+ languages are active.
+            onProgress(0.10f, "Downloading ${pack.title}...")
             var lastReport = 0L
             downloadHttpsFile(pack.downloadUrl, gzFile) { got, total ->
                 val denom = if (total > 0L) total else pack.sizeBytesEstimate
                 val now = System.currentTimeMillis()
                 if (now - lastReport > 180) {
                     lastReport = now
-                    val pct = 0.14f + (got.toFloat() / denom.toFloat()).coerceIn(0f, 1f) * 0.74f
+                    val pct = 0.10f + (got.toFloat() / denom.toFloat()).coerceIn(0f, 1f) * 0.78f
                     onProgress(
                         pct,
                         "TinyASR: %.1f / %.1f MB".format(got / (1024.0 * 1024.0), denom / (1024.0 * 1024.0)),
@@ -406,6 +529,8 @@ class OfflineSttEngine(private val context: Context) {
     suspend fun recordAndTranscribeOnce(
         pack: SttModelPack,
         langHint: String = "auto",
+        allowedLanguages: List<String> = emptyList(),
+        vocabulary: String = "",
         onLevel: (level: Float, speechDetected: Boolean) -> Unit = { _, _ -> },
     ): SttResult = withContext(Dispatchers.IO) {
         stopRequested.set(false)
@@ -414,7 +539,7 @@ class OfflineSttEngine(private val context: Context) {
         if (captured.size < SAMPLE_RATE / 5) {
             return@withContext SttResult("", "", pack.engineBadge, 0L)
         }
-        transcribeSamples(pack, captured, langHint)
+        transcribeSamples(pack, captured, langHint, allowedLanguages, vocabulary)
     }
 
     @SuppressLint("MissingPermission")
@@ -519,6 +644,8 @@ class OfflineSttEngine(private val context: Context) {
     suspend fun recordPushToTalkAndTranscribe(
         pack: SttModelPack,
         langHint: String = "auto",
+        allowedLanguages: List<String> = emptyList(),
+        vocabulary: String = "",
         onLevel: (level: Float) -> Unit = {},
         onTranscribing: () -> Unit = {},
     ): SttResult = withContext(Dispatchers.IO) {
@@ -574,7 +701,7 @@ class OfflineSttEngine(private val context: Context) {
             return@withContext SttResult("", "", pack.engineBadge, 0L)
         }
         onTranscribing()
-        transcribeSamples(pack, captured, langHint)
+        transcribeSamples(pack, captured, langHint, allowedLanguages, vocabulary)
     }
 
     /**
@@ -586,15 +713,17 @@ class OfflineSttEngine(private val context: Context) {
     suspend fun runLiveSession(
         pack: SttModelPack,
         langHintProvider: () -> String,
+        allowedLanguagesProvider: () -> List<String> = { emptyList() },
+        vocabularyProvider: () -> String = { "" },
         isMutedForTts: () -> Boolean,
         onLevel: (level: Float, speechDetected: Boolean) -> Unit,
         onUtterance: suspend (SttResult) -> Unit,
     ) = withContext(Dispatchers.IO) {
         stopRequested.set(false)
-        // Pre-load ASR model before opening live mic so the first utterance translates with minimal latency
+        // Pre-load ASR model(s) + restricted TinyLID before opening live mic so fail-closed checks happen immediately
         asrMutex.withLock {
             if (pack.type == SttModelType.TINY_ASR) {
-                ensureTinyAsrLoadedLocked(pack)
+                ensureTinyAsrLoadedLocked(pack, allowedLanguagesProvider(), langHintProvider())
             } else {
                 ensureRecognizerLoadedLocked(pack, langHintProvider())
             }
@@ -665,7 +794,13 @@ class OfflineSttEngine(private val context: Context) {
                         val seg = vad.front()
                         vad.pop()
                         if (seg.samples.size >= SAMPLE_RATE / 4) {
-                            val res = transcribeSamples(pack, seg.samples, langHintProvider())
+                            val res = transcribeSamples(
+                                pack = pack,
+                                samples = seg.samples,
+                                langHint = langHintProvider(),
+                                allowedLanguages = allowedLanguagesProvider(),
+                                vocabulary = vocabularyProvider(),
+                            )
                             if (res.text.isNotBlank()) {
                                 onUtterance(res)
                             }
@@ -688,7 +823,13 @@ class OfflineSttEngine(private val context: Context) {
                             fallbackSpeaking = false
                             fallbackSilenceFrames = 0
                             if (segSamples.size >= SAMPLE_RATE / 3) {
-                                val res = transcribeSamples(pack, segSamples, langHintProvider())
+                                val res = transcribeSamples(
+                                    pack = pack,
+                                    samples = segSamples,
+                                    langHint = langHintProvider(),
+                                    allowedLanguages = allowedLanguagesProvider(),
+                                    vocabulary = vocabularyProvider(),
+                                )
                                 if (res.text.isNotBlank()) {
                                     onUtterance(res)
                                 }
@@ -714,10 +855,12 @@ class OfflineSttEngine(private val context: Context) {
         pack: SttModelPack,
         samples: FloatArray,
         langHint: String = "auto",
+        allowedLanguages: List<String> = emptyList(),
+        vocabulary: String = "",
     ): SttResult = asrMutex.withLock {
         val t0 = System.currentTimeMillis()
         if (pack.type == SttModelType.TINY_ASR) {
-            return@withLock transcribeWithTinyAsrLocked(pack, samples, langHint, t0)
+            return@withLock transcribeWithTinyAsrLocked(pack, samples, langHint, allowedLanguages, vocabulary, t0)
         }
         val recognizer = ensureRecognizerLoadedLocked(pack, langHint)
         val stream = recognizer.createStream()
@@ -829,82 +972,238 @@ class OfflineSttEngine(private val context: Context) {
         return rec
     }
 
-    private fun ensureTinyAsrLoadedLocked(pack: SttModelPack): Pair<Long, List<String>> {
+    private fun resolveTinyAsrModelFile(packId: String): File? {
+        val catalogModel = File(File(sttDir, packId), "model.tzf")
+        if (catalogModel.isFile && catalogModel.length() > 1_000_000L) return catalogModel
+        // Standalone `.tzf.gz` file in sttDir: lazily gunzip into cache only when actually selected by router!
+        val gzFile = File(sttDir, packId)
+        if (gzFile.isFile && gzFile.name.lowercase().endsWith(".tzf.gz")) {
+            val cacheDir = File(context.cacheDir, "tinyasr_unpacked").apply { mkdirs() }
+            val outTzf = File(cacheDir, "${gzFile.name.removeSuffix(".gz")}.tzf")
+            if (outTzf.isFile && outTzf.length() > 1_000_000L && outTzf.lastModified() >= gzFile.lastModified()) {
+                return outTzf
+            }
+            gunzipFileSafely(gzFile, outTzf, maxBytes = 120L * 1024L * 1024L)
+            return outTzf
+        }
+        return null
+    }
+
+    /**
+     * Multi-pack TinyASR loader with deterministic routing, corrupt-companion isolation,
+     * authoritative `recognizer.langs()` verification, and fail-closed restricted `tinylid.bin.gz`.
+     */
+    private fun ensureTinyAsrLoadedLocked(
+        pack: SttModelPack,
+        allowedLanguages: List<String>,
+        langHint: String,
+    ) {
         if (!TinyAsrBridge.isAvailable) {
             error("Native TinyASR runtime (libtinyasr_jni.so) is not available on this ABI.")
         }
-        if (loadedTinyAsrId == pack.id && loadedTinyAsrHandle != 0L) {
-            return loadedTinyAsrHandle to loadedTinyAsrLangs
+        val normAllowed = allowedLanguages
+            .map { TinyAsrRoutePlanner.normalizeLangCode(it) }
+            .filter { it.isNotEmpty() && it != "auto" }
+            .distinct()
+        val normHint = TinyAsrRoutePlanner.normalizeLangCode(langHint).takeIf { it.isNotEmpty() && it != "auto" }
+        val companions = discoverInstalledTinyAsrCompanions(activePackId = pack.id)
+        val sig = "${pack.id}|${normAllowed.joinToString(",")}|${normHint.orEmpty()}|${companions.joinToString(",") { it.id }}|${isTinyLidInstalled()}"
+        if (loadedTinyAsrSignature == sig && loadedTinyAsrPacks.isNotEmpty()) {
+            return
         }
         unloadTinyAsrLocked()
-        val dir = File(sttDir, pack.id)
-        val modelFile = File(dir, "model.tzf")
-        if (!modelFile.isFile) error("Missing model.tzf for ${pack.id}.")
+
         val vad = when {
             tinyAsrVadFile.isFile && tinyAsrVadFile.length() > 100_000L -> tinyAsrVadFile
             vadFile.isFile && vadFile.length() > 100_000L -> vadFile
             else -> error("Missing Silero VAD file for TinyASR.")
         }
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-        val handle = TinyAsrBridge.nativeLoadModel(modelFile.absolutePath, vad.absolutePath, threads)
-        if (handle == 0L) {
+
+        // 1) Open active pack (index 0) and inspect its authoritative recognizer.langs()
+        val activeFile = resolveTinyAsrModelFile(pack.id) ?: error("Missing model.tzf for ${pack.id}.")
+        val activeHandle = TinyAsrBridge.nativeLoadModel(activeFile.absolutePath, vad.absolutePath, threads)
+        if (activeHandle == 0L) {
             error("Failed to initialize Telegram TinyASR model (${pack.id}).")
         }
-        val langsCsv = TinyAsrBridge.nativeGetLanguages(handle)
-        val langs = langsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        loadedTinyAsrId = pack.id
-        loadedTinyAsrHandle = handle
-        loadedTinyAsrLangs = langs
-        Log.i(tag, "Loaded TinyASR ${pack.id} langs=$langs threads=$threads")
+        val activeLangs = TinyAsrBridge.nativeGetLanguages(activeHandle)
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        loadedTinyAsrPacks.add(LoadedTinyAsrPack(id = pack.id, handle = activeHandle, langs = activeLangs))
+        Log.i(tag, "Loaded active TinyASR ${pack.id} langs=$activeLangs threads=$threads")
 
-        if (loadedTinyLidHandle == 0L && tinyLidFile.isFile && tinyLidFile.length() > 500_000L) {
-            loadedTinyLidHandle = TinyAsrBridge.nativeLoadLid(
-                tinyLidFile.absolutePath,
-                vad.absolutePath,
-                threads.coerceAtMost(2),
-            )
+        // 2) Plan multi-pack routes deterministically against active pack + installed companions
+        val planned = TinyAsrRoutePlanner.planPackRoutes(
+            activeLangs = activeLangs,
+            companions = companions,
+            allowed = normAllowed,
+            hint = normHint,
+            maxPacks = TinyAsrRoutePlanner.MAX_LOADED_PACKS,
+            activeId = pack.id,
+        )
+
+        // 3) Open each selected companion pack (same thread count); skip damaged companions with a warning!
+        val packIndexById = HashMap<String, Int>().apply { put(pack.id, 0) }
+        for (comp in planned.selectedCompanions) {
+            try {
+                val compFile = resolveTinyAsrModelFile(comp.id)
+                if (compFile == null) {
+                    Log.w(tag, "Skipping companion TinyASR pack ${comp.id}: model file missing")
+                    continue
+                }
+                val compHandle = TinyAsrBridge.nativeLoadModel(compFile.absolutePath, vad.absolutePath, threads)
+                if (compHandle == 0L) {
+                    Log.w(tag, "Skipping damaged companion TinyASR pack ${comp.id}: native load failed")
+                    continue
+                }
+                val compLangs = TinyAsrBridge.nativeGetLanguages(compHandle)
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                if (compLangs.isEmpty()) {
+                    Log.w(tag, "Skipping companion TinyASR pack ${comp.id}: empty recognizer.langs()")
+                    runCatching { TinyAsrBridge.nativeFreeModel(compHandle) }
+                    continue
+                }
+                val idx = loadedTinyAsrPacks.size
+                loadedTinyAsrPacks.add(LoadedTinyAsrPack(id = comp.id, handle = compHandle, langs = compLangs))
+                packIndexById[comp.id] = idx
+                Log.i(tag, "Loaded companion TinyASR #$idx ${comp.id} langs=$compLangs threads=$threads")
+            } catch (t: Throwable) {
+                Log.w(tag, "Skipping corrupt companion TinyASR pack ${comp.id}: ${t.message}")
+            }
         }
-        return handle to langs
+
+        // 4) Verify every routed language against its opened pack's authoritative recognizer.langs()
+        val verifiedRoutes = mutableListOf<TinyAsrRoutePlanner.PackRoute>()
+        for (route in planned.routes) {
+            val loadedIdx = packIndexById[route.packId] ?: continue
+            val loadedPack = loadedTinyAsrPacks.getOrNull(loadedIdx) ?: continue
+            if (TinyAsrRoutePlanner.matchModelLanguageCode(loadedPack.langs, route.lang) != null) {
+                verifiedRoutes.add(route.copy(ownerPack = loadedIdx))
+            } else {
+                Log.w(tag, "Companion ${route.packId} authoritative langs ${loadedPack.langs} missing routed lang ${route.lang}")
+            }
+        }
+        // If single-language or no allowed overlap, keep active pack routes so active pack still functions cleanly
+        if (verifiedRoutes.isEmpty() && activeLangs.isNotEmpty()) {
+            val fallbackLang = normHint?.takeIf { TinyAsrRoutePlanner.matchModelLanguageCode(activeLangs, it) != null }
+                ?: TinyAsrRoutePlanner.normalizeLangCode(activeLangs.first())
+            verifiedRoutes.add(TinyAsrRoutePlanner.PackRoute(lang = fallbackLang, ownerPack = 0, packId = pack.id))
+        }
+        loadedTinyAsrRoutes = verifiedRoutes
+
+        val chosen = verifiedRoutes.map { it.lang }
+
+        // 5) Load restricted LidModel ONLY if chosen has 2+ languages; FAIL CLOSED if missing or corrupt!
+        if (chosen.size >= 2) {
+            if (!tinyLidFile.isFile) {
+                unloadTinyAsrLocked()
+                throw TinyLidUnavailableException(
+                    "Multi-language TinyASR (${chosen.joinToString(", ")}) requires tinylid.bin.gz (3.9 MB). Please download it first.",
+                    missingFile = true,
+                )
+            }
+            if (!verifyTinyLidIntegrity()) {
+                unloadTinyAsrLocked()
+                throw TinyLidUnavailableException(
+                    "tinylid.bin.gz failed size/SHA-256 verification (corrupt file). Please re-download TinyLID.",
+                    missingFile = true,
+                )
+            }
+            try {
+                val backend = TinyAsrBridge.NativeLidBackend(
+                    lidPath = tinyLidFile.absolutePath,
+                    vadPath = vad.absolutePath,
+                    threads = threads.coerceAtMost(2),
+                )
+                loadedRestrictedLid = RestrictedLidDetector(
+                    backend = backend,
+                    rawCandidates = chosen,
+                    minSpeechSamples = TinyAsrRoutePlanner.MIN_LID_SPEECH_SAMPLES,
+                )
+                Log.i(tag, "Restricted TinyLID active for candidates=$chosen (primary=${loadedRestrictedLid?.previous})")
+            } catch (t: Throwable) {
+                unloadTinyAsrLocked()
+                if (t is TinyLidUnavailableException) throw t
+                throw TinyLidUnavailableException("Failed to initialize TinyLID detector: ${t.message}")
+            }
+        } else {
+            loadedRestrictedLid = null
+        }
+        loadedTinyAsrSignature = sig
     }
 
     private fun transcribeWithTinyAsrLocked(
         pack: SttModelPack,
         samples: FloatArray,
         langHint: String,
+        allowedLanguages: List<String>,
+        vocabulary: String,
         t0: Long,
     ): SttResult {
-        val (handle, modelLangs) = ensureTinyAsrLoadedLocked(pack)
-        var lidLang: String? = null
-        if ((langHint.isBlank() || langHint == "auto") && modelLangs.size > 1 && loadedTinyLidHandle != 0L) {
-            val rawLid = TinyAsrBridge.nativeDetectLang(
-                loadedTinyLidHandle,
-                samples,
-                modelLangs.joinToString(","),
-            )
-            val candidate = rawLid.substringBefore(':').trim()
-            if (candidate.isNotEmpty()) lidLang = candidate
+        ensureTinyAsrLoadedLocked(pack, allowedLanguages, langHint)
+        val explicitOverride = TinyAsrRoutePlanner.normalizeLangCode(langHint)
+            .takeIf { it.isNotEmpty() && it != "auto" }
+
+        // 1) Resolve utterance language (explicit override OR restricted detector OR single configured language)
+        val selectedLang: String = when {
+            explicitOverride != null -> explicitOverride
+            loadedTinyAsrRoutes.size >= 2 -> {
+                val det = loadedRestrictedLid
+                    ?: throw TinyLidUnavailableException("TinyLID detector is required for multi-language TinyASR.", missingFile = true)
+                det.detect(samples)
+            }
+            else -> loadedTinyAsrRoutes.firstOrNull()?.lang
+                ?: TinyAsrRoutePlanner.normalizeLangCode(loadedTinyAsrPacks.first().langs.firstOrNull() ?: "en")
         }
-        val chosenLang = TinyAsrBridge.pickModelLanguage(modelLangs, langHint, lidLang)
-        val rawJson = TinyAsrBridge.nativeTranscribe(handle, chosenLang, samples, beam = 4)
+
+        // 2) Normalize (`iw` -> `he`) and dispatch to owning pack in `pack_routes`
+        //    (falling back to scanning all loaded packs for explicit overrides)
+        val normLang = TinyAsrRoutePlanner.normalizeLangCode(selectedLang)
+        var targetPack: LoadedTinyAsrPack? = loadedTinyAsrRoutes
+            .firstOrNull {
+                it.lang == normLang || TinyAsrRoutePlanner.baseLangCode(it.lang) == TinyAsrRoutePlanner.baseLangCode(normLang)
+            }
+            ?.let { loadedTinyAsrPacks.getOrNull(it.ownerPack) }
+
+        if (targetPack == null) {
+            targetPack = loadedTinyAsrPacks.firstOrNull { p ->
+                TinyAsrRoutePlanner.matchModelLanguageCode(p.langs, normLang) != null
+            } ?: loadedTinyAsrPacks.first()
+        }
+
+        val modelLang = TinyAsrRoutePlanner.matchModelLanguageCode(targetPack.langs, normLang)
+            ?: targetPack.langs.firstOrNull()
+            ?: "en"
+
+        val rawJson = TinyAsrBridge.nativeTranscribe(targetPack.handle, modelLang, samples, beam = 4, vocabulary = vocabulary)
         val cleaned = TinyAsrBridge.parseTranscriptJson(rawJson)
-        val detLang = if (langHint.isBlank() || langHint == "auto") {
-            lidLang?.lowercase()?.ifBlank { null }
-                ?: if (cleaned.length >= 3) LanguageDetector.detect(cleaned).code else chosenLang.substringBefore('-').lowercase()
-        } else {
-            langHint
-        }
+        val detLang = TinyAsrRoutePlanner.normalizeLangCode(
+            explicitOverride ?: normLang.ifBlank { modelLang }
+        )
         val dur = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
-        Log.i(tag, "TinyASR (${pack.id}, lang=$chosenLang) ${dur}ms [${detLang}]: chars=${cleaned.length}")
-        return SttResult(cleaned, detLang, pack.engineBadge, dur)
+        val coveredBadge = if (loadedTinyAsrRoutes.size >= 2) {
+            "TinyASR · ${loadedTinyAsrRoutes.joinToString(", ") { it.lang.uppercase() }}"
+        } else {
+            pack.engineBadge
+        }
+        Log.i(tag, "TinyASR (pack=${targetPack.id}, lang=$modelLang, routes=${loadedTinyAsrRoutes.size}) ${dur}ms [$detLang]: chars=${cleaned.length}")
+        return SttResult(cleaned, detLang, coveredBadge, dur)
     }
 
     private fun unloadTinyAsrLocked() {
-        if (loadedTinyAsrHandle != 0L) {
-            runCatching { TinyAsrBridge.nativeFreeModel(loadedTinyAsrHandle) }
-            loadedTinyAsrHandle = 0L
+        for (p in loadedTinyAsrPacks) {
+            if (p.handle != 0L) {
+                runCatching { TinyAsrBridge.nativeFreeModel(p.handle) }
+            }
         }
-        loadedTinyAsrId = null
-        loadedTinyAsrLangs = emptyList()
+        loadedTinyAsrPacks.clear()
+        loadedTinyAsrRoutes = emptyList()
+        loadedTinyAsrSignature = null
+        loadedRestrictedLid?.let { runCatching { it.close() } }
+        loadedRestrictedLid = null
     }
 
     private fun unloadRecognizerLocked() {
@@ -932,10 +1231,6 @@ class OfflineSttEngine(private val context: Context) {
         stopRecording()
         unloadRecognizerLocked()
         unloadTinyAsrLocked()
-        if (loadedTinyLidHandle != 0L) {
-            runCatching { TinyAsrBridge.nativeFreeLid(loadedTinyLidHandle) }
-            loadedTinyLidHandle = 0L
-        }
     }
 }
 

@@ -27,7 +27,7 @@ mkdir -p "$ROOT_DIR/android/app/src/main/jniLibs/arm64-v8a"
   -I"$TINYASR_DIR/include" \
   "$JNI_SRC" \
   "$TINYASR_DIR/target/aarch64-linux-android/release/libtinyasr.a" \
-  -llog -lm -ldl \
+  -llog -lz -lm -ldl \
   -o "$ROOT_DIR/android/app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so"
 "$NDK_BIN/llvm-strip" --strip-unneeded "$ROOT_DIR/android/app/src/main/jniLibs/arm64-v8a/libtinyasr_jni.so"
 
@@ -45,7 +45,7 @@ mkdir -p "$ROOT_DIR/android/app/src/main/jniLibs/x86_64"
   -I"$TINYASR_DIR/include" \
   "$JNI_SRC" \
   "$TINYASR_DIR/target/x86_64-linux-android/release/libtinyasr.a" \
-  -llog -lm -ldl \
+  -llog -lz -lm -ldl \
   -o "$ROOT_DIR/android/app/src/main/jniLibs/x86_64/libtinyasr_jni.so"
 "$NDK_BIN/llvm-strip" --strip-unneeded "$ROOT_DIR/android/app/src/main/jniLibs/x86_64/libtinyasr_jni.so"
 

@@ -52,6 +52,9 @@ import app.offlinetranslator.engine.RecommendedGguf
 import app.offlinetranslator.engine.StreamEvent
 import app.offlinetranslator.engine.SttModelCatalog
 import app.offlinetranslator.engine.SttModelPack
+import app.offlinetranslator.engine.SttModelType
+import app.offlinetranslator.engine.TinyAsrRoutePlanner
+import app.offlinetranslator.engine.TinyLidUnavailableException
 import app.offlinetranslator.engine.TtsVoiceCatalog
 import app.offlinetranslator.engine.TtsVoicePack
 import app.offlinetranslator.ui.AppStringsCatalog
@@ -68,6 +71,10 @@ data class PendingVoiceDownloadPrompt(
 data class PendingSttDownloadPrompt(
     val recommended: SttModelPack,
     val forLiveMode: Boolean,
+)
+data class PendingTinyLidDownloadPrompt(
+    val coveredLanguages: List<String>,
+    val autoAction: String? = null, // "dictate" | "live" | "bt_ptt" | null
 )
 data class LiveTurnItem(
     val id: Long,
@@ -168,6 +175,13 @@ data class TranslatorUiState(
     // Offline Neural Speech Recognition (ASR) & Live Translation
     val installedSttIds: Set<String> = emptySet(),
     val preferredSttModelId: String? = null,
+    val spokenLanguages: List<String> = listOf("sk", "en"),
+    val tinyLidInstalled: Boolean = false,
+    val downloadingTinyLid: Boolean = false,
+    val tinyLidProgress: Float = 0f,
+    val tinyLidLabel: String = "",
+    val pendingTinyLidPrompt: PendingTinyLidDownloadPrompt? = null,
+    val tinyAsrReadiness: TinyAsrRoutePlanner.TinyAsrReadiness? = null,
     val downloadingSttId: String? = null,
     val sttDownloadProgress: Float = 0f,
     val sttDownloadLabel: String = "",
@@ -236,6 +250,12 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 lanModelName = prefs.getString("lan_model", "translategemma:12b") ?: "translategemma:12b",
                 preferredTtsVoices = loadPreferredTtsVoices(prefs),
                 preferredSttModelId = prefs.getString("stt_preferred_model", null),
+                spokenLanguages = loadSpokenLanguages(
+                    prefs,
+                    previousSingleChoice = prefs.getString("source_lang", null),
+                    deviceLocaleLang = java.util.Locale.getDefault().language,
+                ),
+                tinyLidInstalled = sttEngine.isTinyLidInstalled(),
                 liveAutoSpeak = prefs.getBoolean("live_auto_speak", true),
                 liveTwoWay = prefs.getBoolean("live_two_way", true),
                 themeMode = AppThemeMode.fromId(savedTheme),
@@ -262,6 +282,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     private var voiceDownloadJob: Job? = null
     private var sttJob: Job? = null
     private var sttDownloadJob: Job? = null
+    private var tinyLidDownloadJob: Job? = null
     private var firstRunVoiceJob: Job? = null
     private var ocrPrefetchJob: Job? = null
     private var btPttJob: Job? = null
@@ -924,12 +945,14 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     fun setUiLang(code: String) {
         prefs.edit().putString("ui_lang", code).apply()
         _ui.update { it.copy(uiLang = code) }
+        refreshTinyAsrReadiness()
         ensureOcrPacksInBackground(code)
     }
 
     fun setSourceLang(code: String) {
         prefs.edit().putString("source_lang", code).apply()
         _ui.update { it.copy(sourceLang = code, detectedLang = if (code == "auto") it.detectedLang else null) }
+        refreshTinyAsrReadiness()
         ensureOcrPacksInBackground(code)
     }
 
@@ -2165,7 +2188,151 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshInstalledSttModels() {
         val ids = sttEngine.listInstalledModelIds()
-        _ui.update { it.copy(installedSttIds = ids) }
+        val lidOk = sttEngine.isTinyLidInstalled()
+        _ui.update { it.copy(installedSttIds = ids, tinyLidInstalled = lidOk) }
+        refreshTinyAsrReadiness()
+    }
+
+    fun refreshTinyAsrReadiness() {
+        val cur = _ui.value
+        val activePack = SttModelCatalog.pickInstalled(cur.installedSttIds, cur.preferredSttModelId, cur.sourceLang)
+        val readiness = if (activePack != null && activePack.type == SttModelType.TINY_ASR) {
+            sttEngine.evaluateTinyAsrReadiness(
+                activePack = activePack,
+                allowedLanguages = cur.spokenLanguages,
+                hint = if (cur.sourceLang != "auto") cur.sourceLang else null,
+                uiLangCode = AppStringsCatalog.resolve(cur.uiLang).code,
+            )
+        } else {
+            null
+        }
+        _ui.update { it.copy(tinyAsrReadiness = readiness, tinyLidInstalled = sttEngine.isTinyLidInstalled()) }
+    }
+
+    private fun saveSpokenLanguages(langs: List<String>) {
+        prefs.edit().putString("stt_spoken_languages", langs.joinToString(",")).apply()
+    }
+
+    private fun loadSpokenLanguages(
+        sp: android.content.SharedPreferences,
+        previousSingleChoice: String?,
+        deviceLocaleLang: String,
+    ): List<String> {
+        val raw = sp.getString("stt_spoken_languages", null)
+        if (!raw.isNullOrBlank()) {
+            val parsed = raw.split(',')
+                .map { TinyAsrRoutePlanner.normalizeLangCode(it) }
+                .filter { it.isNotEmpty() && it != "auto" }
+                .distinct()
+                .take(TinyAsrRoutePlanner.MAX_SPOKEN_LANGUAGES)
+            if (parsed.size >= TinyAsrRoutePlanner.MIN_SPOKEN_LANGUAGES) {
+                return parsed
+            }
+        }
+        return TinyAsrRoutePlanner.defaultSpokenLanguages(previousSingleChoice, deviceLocaleLang)
+    }
+
+    /**
+     * Add or remove a language from the ordered "Languages I speak" list (2–8 languages).
+     * Prompts a one-time `tinylid.bin.gz` (~3.9 MB) download whenever 2+ languages are selected and no detector is installed.
+     */
+    fun toggleSpokenLanguage(code: String) {
+        val norm = TinyAsrRoutePlanner.normalizeLangCode(code)
+        if (norm.isEmpty() || norm == "auto") return
+        val curList = _ui.value.spokenLanguages
+        val updated = if (norm in curList) {
+            if (curList.size <= TinyAsrRoutePlanner.MIN_SPOKEN_LANGUAGES) return
+            curList.filterNot { it == norm }
+        } else {
+            if (curList.size >= TinyAsrRoutePlanner.MAX_SPOKEN_LANGUAGES) return
+            curList + norm
+        }
+        saveSpokenLanguages(updated)
+        _ui.update { it.copy(spokenLanguages = updated) }
+        refreshTinyAsrReadiness()
+        maybePromptTinyLidDownload(autoAction = null)
+    }
+
+    /** Promote a language in "Languages I speak" to index 0 (primary short-clip fallback). */
+    fun makePrimarySpokenLanguage(code: String) {
+        val norm = TinyAsrRoutePlanner.normalizeLangCode(code)
+        val curList = _ui.value.spokenLanguages
+        if (norm !in curList || curList.firstOrNull() == norm) return
+        val updated = listOf(norm) + curList.filterNot { it == norm }
+        saveSpokenLanguages(updated)
+        _ui.update { it.copy(spokenLanguages = updated) }
+        refreshTinyAsrReadiness()
+    }
+
+    private fun maybePromptTinyLidDownload(autoAction: String?) {
+        val cur = _ui.value
+        val hasTinyAsr = cur.installedSttIds.any { SttModelCatalog.findById(it)?.type == SttModelType.TINY_ASR }
+        if (cur.spokenLanguages.size >= 2 && hasTinyAsr && !sttEngine.isTinyLidInstalled() && !cur.downloadingTinyLid && !cur.networkLockdown) {
+            val covered = cur.tinyAsrReadiness?.coveredLanguages?.takeIf { it.isNotEmpty() } ?: cur.spokenLanguages
+            _ui.update {
+                it.copy(
+                    pendingTinyLidPrompt = PendingTinyLidDownloadPrompt(
+                        coveredLanguages = covered,
+                        autoAction = autoAction,
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissTinyLidPrompt() {
+        _ui.update { it.copy(pendingTinyLidPrompt = null) }
+    }
+
+    fun confirmDownloadTinyLid() {
+        val action = _ui.value.pendingTinyLidPrompt?.autoAction
+        _ui.update { it.copy(pendingTinyLidPrompt = null) }
+        downloadTinyLid(autoAction = action)
+    }
+
+    fun downloadTinyLid(autoAction: String? = null) {
+        if (_ui.value.downloadingTinyLid) return
+        tinyLidDownloadJob?.cancel()
+        _ui.update {
+            it.copy(
+                downloadingTinyLid = true,
+                tinyLidProgress = 0.05f,
+                tinyLidLabel = "Downloading TinyLID (3.9 MB)...",
+                errorMessage = null,
+            )
+        }
+        tinyLidDownloadJob = viewModelScope.launch {
+            try {
+                sttEngine.downloadTinyLid { progress, label ->
+                    _ui.update { it.copy(tinyLidProgress = progress, tinyLidLabel = label) }
+                }
+                refreshInstalledSttModels()
+                val display = _ui.value.tinyAsrReadiness?.statusDisplay ?: "TinyLID (3.9 MB)"
+                _ui.update {
+                    it.copy(
+                        downloadingTinyLid = false,
+                        tinyLidProgress = 1f,
+                        tinyLidLabel = "",
+                        statusLine = "🎤 $display",
+                    )
+                }
+                when (autoAction) {
+                    "live" -> startLiveTranslation()
+                    "dictate" -> startDictate()
+                    "bt_ptt" -> startBtPushToTalk()
+                }
+            } catch (t: Throwable) {
+                val cancelled = t is kotlinx.coroutines.CancellationException
+                _ui.update {
+                    it.copy(
+                        downloadingTinyLid = false,
+                        tinyLidProgress = 0f,
+                        tinyLidLabel = "",
+                        errorMessage = if (cancelled) null else (t.message ?: "TinyLID download failed."),
+                    )
+                }
+            }
+        }
     }
 
     fun selectPreferredSttModel(modelId: String) {
@@ -2176,6 +2343,10 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 preferredSttModelId = modelId,
                 statusLine = if (pack != null) "🎤 ${pack.engineBadge}" else it.statusLine,
             )
+        }
+        refreshTinyAsrReadiness()
+        _ui.value.tinyAsrReadiness?.let { r ->
+            _ui.update { it.copy(statusLine = "🎤 ${r.statusDisplay}") }
         }
     }
 
@@ -2241,8 +2412,18 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                         downloadingSttId = null,
                         sttDownloadProgress = 1f,
                         sttDownloadLabel = "",
-                        statusLine = "🎤 ${pack.engineBadge} (100% offline)",
+                        statusLine = "🎤 ${it.tinyAsrReadiness?.statusDisplay ?: pack.engineBadge} (100% offline)",
                     )
+                }
+                if (pack.type == SttModelType.TINY_ASR && _ui.value.tinyAsrReadiness?.requiresLid == true && !sttEngine.isTinyLidInstalled()) {
+                    maybePromptTinyLidDownload(
+                        autoAction = when {
+                            autoStartLive -> "live"
+                            autoStartDictate -> "dictate"
+                            else -> null
+                        }
+                    )
+                    return@launch
                 }
                 if (autoStartLive) {
                     startLiveTranslation()
@@ -2297,6 +2478,18 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(pendingSttPrompt = PendingSttDownloadPrompt(rec, forLiveMode = false)) }
             return
         }
+        val useMultiLangAllowed = if (pack.type == SttModelType.TINY_ASR && cur.sourceLang == "auto") cur.spokenLanguages else emptyList()
+        if (pack.type == SttModelType.TINY_ASR && useMultiLangAllowed.size >= 2) {
+            val r = sttEngine.evaluateTinyAsrReadiness(pack, useMultiLangAllowed, null, AppStringsCatalog.resolve(cur.uiLang).code)
+            if (r.requiresLid && !r.lidInstalled) {
+                _ui.update {
+                    it.copy(
+                        pendingTinyLidPrompt = PendingTinyLidDownloadPrompt(r.coveredLanguages, autoAction = "dictate")
+                    )
+                }
+                return
+            }
+        }
 
         stopSpeaking()
         val uiStrings = AppStringsCatalog.resolve(cur.uiLang)
@@ -2315,6 +2508,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 val res = sttEngine.recordAndTranscribeOnce(
                     pack = pack,
                     langHint = cur.sourceLang,
+                    allowedLanguages = useMultiLangAllowed,
                     onLevel = { lvl, speech ->
                         _ui.update {
                             it.copy(
@@ -2341,6 +2535,9 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (t: Throwable) {
                 val cancelled = t is kotlinx.coroutines.CancellationException
+                if (t is TinyLidUnavailableException && t.missingFile) {
+                    maybePromptTinyLidDownload(autoAction = "dictate")
+                }
                 _ui.update {
                     it.copy(
                         isDictating = false,
@@ -2375,6 +2572,17 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
             val rec = SttModelCatalog.recommendedForLanguage(cur.sourceLang)
             _ui.update { it.copy(pendingSttPrompt = PendingSttDownloadPrompt(rec, forLiveMode = true)) }
             return
+        }
+        if (pack.type == SttModelType.TINY_ASR && (cur.liveTwoWay || cur.sourceLang == "auto")) {
+            val r = sttEngine.evaluateTinyAsrReadiness(pack, cur.spokenLanguages, null, AppStringsCatalog.resolve(cur.uiLang).code)
+            if (r.requiresLid && !r.lidInstalled) {
+                _ui.update {
+                    it.copy(
+                        pendingTinyLidPrompt = PendingTinyLidDownloadPrompt(r.coveredLanguages, autoAction = "live")
+                    )
+                }
+                return
+            }
         }
 
         val uiStrings = AppStringsCatalog.resolve(cur.uiLang)
@@ -2411,8 +2619,12 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                     pack = pack,
                     langHintProvider = {
                         val s = _ui.value
-                        // In 2-way auto mode, leave hint empty so Parakeet/Whisper detects either side naturally
+                        // In 2-way auto mode, leave hint empty so TinyLID/Parakeet/Whisper detects strictly among allowed languages
                         if (s.liveTwoWay) "auto" else s.sourceLang
+                    },
+                    allowedLanguagesProvider = {
+                        val s = _ui.value
+                        if (s.liveTwoWay || s.sourceLang == "auto") s.spokenLanguages else emptyList()
                     },
                     isMutedForTts = { _ui.value.isSpeaking },
                     onLevel = { lvl, speech ->
@@ -2435,6 +2647,9 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 )
             } catch (t: Throwable) {
                 val cancelled = t is kotlinx.coroutines.CancellationException
+                if (t is TinyLidUnavailableException && t.missingFile) {
+                    maybePromptTinyLidDownload(autoAction = "live")
+                }
                 _ui.update {
                     it.copy(
                         isLiveTranslating = false,
@@ -2654,12 +2869,22 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     fun startBtPushToTalk() {
         val cur = _ui.value
         if (!cur.btMeshState.active || cur.btPttRecording || cur.btPttTranscribing) return
-        val spokenHint = if (cur.sourceLang != "auto") cur.sourceLang else LanguageCatalog.ttsLangCode(cur.targetLang)
-        val pack = SttModelCatalog.pickInstalled(cur.installedSttIds, cur.preferredSttModelId, spokenHint)
+        val spokenHint = if (cur.sourceLang != "auto") cur.sourceLang else "auto"
+        val btAllowed = if (spokenHint == "auto") cur.spokenLanguages else emptyList()
+        val pack = SttModelCatalog.pickInstalled(cur.installedSttIds, cur.preferredSttModelId, if (spokenHint == "auto") LanguageCatalog.ttsLangCode(cur.targetLang) else spokenHint)
         if (pack == null) {
-            val rec = SttModelCatalog.recommendedForLanguage(spokenHint)
+            val rec = SttModelCatalog.recommendedForLanguage(LanguageCatalog.ttsLangCode(cur.targetLang))
             _ui.update { it.copy(pendingSttPrompt = PendingSttDownloadPrompt(rec, forLiveMode = false)) }
             return
+        }
+        if (pack.type == SttModelType.TINY_ASR && btAllowed.size >= 2) {
+            val r = sttEngine.evaluateTinyAsrReadiness(pack, btAllowed, null, AppStringsCatalog.resolve(cur.uiLang).code)
+            if (r.requiresLid && !r.lidInstalled) {
+                _ui.update {
+                    it.copy(pendingTinyLidPrompt = PendingTinyLidDownloadPrompt(r.coveredLanguages, autoAction = "bt_ptt"))
+                }
+                return
+            }
         }
         stopSpeaking()
         if (cur.isDictating || cur.isLiveTranslating) stopVoiceCapture()
@@ -2671,6 +2896,7 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 val res = sttEngine.recordPushToTalkAndTranscribe(
                     pack = pack,
                     langHint = spokenHint,
+                    allowedLanguages = btAllowed,
                     onLevel = { lvl ->
                         _ui.update { it.copy(btPttMicLevel = lvl) }
                     },

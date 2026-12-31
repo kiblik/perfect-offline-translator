@@ -36,8 +36,10 @@ object SttModelCatalog {
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx"
 
     const val TINYASR_BASE_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models"
-    const val TINYLID_FILENAME = "tinylid.bin"
-    const val TINYLID_URL = "$TINYASR_BASE_URL/tinylid.bin.gz"
+    const val TINYLID_FILENAME = TinyAsrRoutePlanner.TINYLID_FILENAME
+    const val TINYLID_URL = TinyAsrRoutePlanner.TINYLID_URL
+    const val TINYLID_EXACT_BYTES = TinyAsrRoutePlanner.TINYLID_EXACT_BYTES
+    const val TINYLID_SHA256 = TinyAsrRoutePlanner.TINYLID_SHA256
     const val TINYASR_VAD_FILENAME = "tinyasr_silero_vad.onnx"
     const val TINYASR_VAD_URL = "$TINYASR_BASE_URL/silero_vad.onnx.gz"
 

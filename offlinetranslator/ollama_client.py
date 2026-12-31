@@ -5,15 +5,27 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Generator
 from urllib.parse import urlparse
 
 import httpx
 
-from .config import ALLOW_NON_LOOPBACK, DEFAULT_OLLAMA_HOST
+from .config import load_ollama_config
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+# Hugging Face converts the Jinja chat template of the Hy-MT 1.8B GGUFs into a broken Ollama
+# template without a prompt slot, so the model never sees the text and answers with nonsense.
+# This is Tencent's official template in Ollama syntax (Ollama adds the BOS token itself).
+_HYMT_TOKEN_PREFIX = "<｜hy_"
+_HYMT_TEMPLATE = (
+    "{{ if .System }}{{ .System }}<｜hy_place▁holder▁no▁3｜>{{ end }}"
+    "{{ if .Prompt }}<｜hy_User｜>{{ .Prompt }}{{ end }}"
+    "<｜hy_Assistant｜>{{ .Response }}<｜hy_place▁holder▁no▁2｜>"
+)
+_HYMT_STOP_TOKENS = ["<｜hy_place▁holder▁no▁2｜>", "<｜hy_place▁holder▁no▁8｜>"]
 
 
 class OfflineViolationError(RuntimeError):
@@ -95,29 +107,55 @@ def detect_model_profile(model_name: str, family: str = "") -> str:
     return "llm"
 
 
+def _is_broken_hymt_template(template: str) -> bool:
+    """True for a Hy-MT 1.8B template that has no slot for the user's text."""
+    has_prompt_slot = re.search(r"{{-?\s*(\.Prompt|\$?\.Content|\$\w+\.Content)\b", template) is not None
+    return _HYMT_TOKEN_PREFIX in template and not has_prompt_slot
+
+
+def is_loopback_ollama_url(url: str) -> bool:
+    parsed = urlparse((url or "").strip())
+    return (parsed.hostname or "").lower() in _LOOPBACK_HOSTS
+
+
 class OllamaClient:
-    """HTTP client talking exclusively to a local Ollama server."""
+    """HTTP client talking to a local (or, when explicitly enabled, self-hosted) Ollama server."""
 
     def __init__(
         self,
-        base_url: str = DEFAULT_OLLAMA_HOST,
-        allow_non_loopback: bool = ALLOW_NON_LOOPBACK,
+        base_url: str | None = None,
+        allow_non_loopback: bool | None = None,
+        api_key: str | None = None,
         timeout: float = 300.0,
+        data_dir: Path | str | None = None,
     ) -> None:
-        self.base_url = base_url.rstrip("/")
+        if base_url is None or allow_non_loopback is None or api_key is None:
+            cfg = load_ollama_config(data_dir)
+            base_url = base_url if base_url is not None else cfg["host"]
+            allow_non_loopback = allow_non_loopback if allow_non_loopback is not None else cfg["allow_remote"]
+            api_key = api_key if api_key is not None else cfg["api_key"]
+        self.base_url = base_url.strip().rstrip("/")
+        self.api_key = (api_key or "").strip()
         self.timeout = timeout
         parsed = urlparse(self.base_url)
         host = (parsed.hostname or "").lower()
+        if parsed.scheme not in {"http", "https"} or not host:
+            raise ValueError(f"Invalid Ollama URL {self.base_url!r}: expected http:// or https:// host.")
         if not allow_non_loopback and host not in _LOOPBACK_HOSTS:
             raise OfflineViolationError(
                 f"Refusing to connect to non-local Ollama host {self.base_url!r}. "
                 "Perfect Offline Translator enforces 100% offline loopback operation."
             )
 
+    def _client(self, timeout: float | None) -> httpx.Client:
+        """Build an httpx client, attaching a Bearer token when an api_key is set."""
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        return httpx.Client(timeout=timeout, trust_env=False, headers=headers)
+
     def health(self) -> dict[str, Any]:
-        """Check if local Ollama daemon is up and return version info."""
+        """Check if Ollama daemon is up and return version info."""
         try:
-            with httpx.Client(timeout=3.0, trust_env=False) as client:
+            with self._client(3.0) as client:
                 r = client.get(f"{self.base_url}/api/version")
                 r.raise_for_status()
                 data = r.json()
@@ -126,9 +164,9 @@ class OllamaClient:
             return {"online": False, "error": str(exc), "host": self.base_url}
 
     def list_models(self) -> list[ModelInfo]:
-        """Return all models known to local Ollama with offline/cloud classification."""
+        """Return all models known to Ollama with offline/cloud classification."""
         try:
-            with httpx.Client(timeout=5.0, trust_env=False) as client:
+            with self._client(5.0) as client:
                 r = client.get(f"{self.base_url}/api/tags")
                 r.raise_for_status()
                 payload = r.json()
@@ -232,6 +270,7 @@ class OllamaClient:
     ) -> Generator[dict[str, Any], None, None]:
         """Stream chat completion chunks from local Ollama, stripping any <think> tags."""
         self.assert_offline_model(model)
+        self._repair_hymt_template(model)
 
         low_name = (model or "").lower()
         is_vulgar = "vulgar" in low_name
@@ -260,7 +299,7 @@ class OllamaClient:
         pending = ""
 
         try:
-            with httpx.Client(timeout=self.timeout, trust_env=False) as client:
+            with self._client(self.timeout) as client:
                 with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as resp:
                     if resp.status_code >= 400:
                         body = resp.read().decode("utf-8", errors="replace")
@@ -326,12 +365,38 @@ class OllamaClient:
         text = _THINK_TAG_RE.sub("", "".join(parts)).strip()
         return text, stats
 
+    def _repair_hymt_template(self, model_name: str) -> None:
+        """Replace the broken template of an installed Hy-MT 1.8B model (local, reuses the weights)."""
+        if detect_model_profile(model_name) != "hymt":
+            return
+        try:
+            with self._client(self.timeout) as client:
+                shown = client.post(f"{self.base_url}/api/show", json={"model": model_name})
+                if shown.status_code >= 400 or not _is_broken_hymt_template(shown.json().get("template") or ""):
+                    return
+                created = client.post(
+                    f"{self.base_url}/api/create",
+                    json={
+                        "model": model_name,
+                        "from": model_name,
+                        "template": _HYMT_TEMPLATE,
+                        "parameters": {"stop": _HYMT_STOP_TOKENS},
+                        "stream": False,
+                    },
+                )
+        except httpx.ConnectError:
+            return  # Ollama is down: the caller's own request reports that.
+        if created.status_code >= 400:
+            raise OllamaConnectionError(
+                f"Could not repair the prompt template of {model_name!r} ({created.status_code}): {created.text}"
+            )
+
     def pull_model_stream(self, model_name: str) -> Generator[dict[str, Any], None, None]:
         """Stream progress while pulling an offline model into local Ollama (requires internet during pull only)."""
         if model_name.lower().endswith(":cloud") or "-cloud" in model_name.lower():
             raise OfflineViolationError("Refusing to pull a cloud-routed model.")
         payload = {"name": model_name, "stream": True}
-        with httpx.Client(timeout=None, trust_env=False) as client:
+        with self._client(None) as client:
             with client.stream("POST", f"{self.base_url}/api/pull", json=payload) as resp:
                 if resp.status_code == 412:
                     raise OllamaConnectionError(
@@ -354,6 +419,7 @@ class OllamaClient:
                         "total": total,
                         "percent": pct,
                     }
+        self._repair_hymt_template(model_name)
 
 
 def _filter_think_stream(

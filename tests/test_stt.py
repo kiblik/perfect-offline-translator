@@ -192,6 +192,134 @@ class TestOfflineSttAndHyMt3(unittest.TestCase):
             r_off = client.post("/api/settings", json={"network_lockdown": False})
             self.assertFalse(r_off.get_json()["network_lockdown"])
 
+    def test_v172_tinyasr_multipack_routing_restricted_lid_and_readiness(self):
+        import gzip as _gzip
+        from offlinetranslator.server import create_app
+        from offlinetranslator.storage import LocalStorage
+        from offlinetranslator.stt import (
+            TINYLID_EXACT_BYTES,
+            TINYLID_SHA256,
+            TINYLID_URL,
+            CompanionPack,
+            RestrictedLidDetector,
+            TinyLidUnavailableError,
+            evaluate_tinyasr_readiness,
+            gunzip_bounded,
+            parse_pack_filename_langs,
+            plan_pack_routes,
+        )
+
+        # Verify pinned tinylid.bin.gz metadata
+        self.assertIn("0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239", TINYLID_URL)
+        self.assertEqual(TINYLID_EXACT_BYTES, 3_877_996)
+        self.assertEqual(TINYLID_SHA256, "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876")
+
+        # 1) Pack filename language parsing
+        self.assertEqual(parse_pack_filename_langs("pl-cs-sk.tzf.gz"), ["pl", "cs", "sk"])
+        self.assertEqual(parse_pack_filename_langs("EN-ES-IT-PT.TZF.GZ"), ["en", "es", "it", "pt"])
+        self.assertEqual(parse_pack_filename_langs("iw-en.tzf.gz"), ["he", "en"])
+        self.assertIsNone(parse_pack_filename_langs("tinylid.bin.gz"))
+        self.assertIsNone(parse_pack_filename_langs("silero_vad.onnx.gz"))
+        self.assertIsNone(parse_pack_filename_langs("pl-cs-sk.tzf"))
+        self.assertIsNone(parse_pack_filename_langs("en--de.tzf.gz"))
+        self.assertIsNone(parse_pack_filename_langs("123.tzf.gz"))
+        self.assertIsNone(parse_pack_filename_langs("model.tzf.gz"))
+
+        # 2) 2-pack and 3-pack routing in user order (including companion language first)
+        comp_en = CompanionPack("tinyasr-en-es-it-pt", "en-es-it-pt.tzf.gz", ("en", "es", "it", "pt"))
+        comp_de = CompanionPack("tinyasr-fr-de", "fr-de.tzf.gz", ("fr", "de"))
+
+        p2 = plan_pack_routes(["pl", "cs", "sk"], [comp_de, comp_en], ["en", "sk"], active_id="tinyasr-pl-cs-sk")
+        self.assertEqual(p2.covered_languages, ["en", "sk"])
+        self.assertEqual(p2.routes[0].pack_id, "tinyasr-en-es-it-pt")
+        self.assertEqual(p2.routes[0].owner_pack, 1)
+        self.assertEqual(p2.routes[1].pack_id, "tinyasr-pl-cs-sk")
+        self.assertEqual(p2.routes[1].owner_pack, 0)
+
+        p3 = plan_pack_routes(["pl", "cs", "sk"], [comp_de, comp_en], ["de", "en", "sk"], active_id="tinyasr-pl-cs-sk")
+        self.assertEqual(p3.covered_languages, ["de", "en", "sk"])
+        self.assertEqual([r.pack_id for r in p3.routes], ["tinyasr-fr-de", "tinyasr-en-es-it-pt", "tinyasr-pl-cs-sk"])
+
+        # 3) Greedy cover preference & max_packs cap
+        c_one = CompanionPack("a-en", "a-en.tzf.gz", ("en",))
+        c_two = CompanionPack("z-en-es", "z-en-es.tzf.gz", ("en", "es"))
+        pg = plan_pack_routes(["pl", "cs", "sk"], [c_one, c_two], ["sk", "en", "es"], max_packs=2, active_id="tinyasr-pl-cs-sk")
+        self.assertEqual(pg.covered_languages, ["sk", "en", "es"])
+        self.assertEqual([c.id for c in pg.selected_companions], ["z-en-es"])
+
+        pc = plan_pack_routes(["pl", "cs", "sk"], [comp_en, comp_de], ["sk", "en", "de"], max_packs=2, active_id="tinyasr-pl-cs-sk")
+        self.assertEqual(pc.covered_languages, ["sk", "en"])
+        self.assertEqual(len(pc.selected_companions), 1)
+
+        # 4) Single-language hint never loads companions
+        ps = plan_pack_routes(["pl", "cs", "sk"], [comp_en, comp_de], [], hint="sk", active_id="tinyasr-pl-cs-sk")
+        self.assertEqual(ps.selected_companions, ())
+        self.assertEqual(ps.covered_languages, ["sk"])
+
+        # 5) RestrictedLidDetector policy + bounded gunzip
+        class _FakeLid:
+            def __init__(self) -> None:
+                self.calls = 0
+                self.ret: str | None = "en"
+
+            def languages(self) -> list[str]:
+                return ["sk", "en", "cs", "he"]
+
+            def detect(self, samples, candidates, min_speech_samples):
+                self.calls += 1
+                return self.ret
+
+            def close(self) -> None:
+                pass
+
+        fb = _FakeLid()
+        det = RestrictedLidDetector(fb, ["sk", "iw"])
+        self.assertEqual(det.candidates, ["sk", "he"])
+        self.assertEqual(det.previous, "sk")
+        self.assertEqual(det.detect([0.4] * 3000), "sk")
+        self.assertEqual(fb.calls, 0)
+        fb.ret = "cs"  # unlisted language rejected
+        self.assertEqual(det.detect([0.4] * 6000), "sk")
+        self.assertEqual(fb.calls, 1)
+        fb.ret = "iw"  # normalized to "he"
+        self.assertEqual(det.detect([0.4] * 6000), "he")
+        self.assertEqual(det.previous, "he")
+        self.assertEqual(det.detect([0.4] * 2000), "he")
+        self.assertEqual(fb.calls, 2)
+        with self.assertRaises(TinyLidUnavailableError):
+            RestrictedLidDetector(fb, ["sk", "zz"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gz_ok = Path(tmp) / "small.gz"
+            with _gzip.open(gz_ok, "wb") as f:
+                f.write(b"hello" * 100)
+            self.assertEqual(len(gunzip_bounded(gz_ok, max_bytes=1024)), 500)
+            with self.assertRaises(ValueError):
+                gunzip_bounded(gz_ok, max_bytes=100)
+
+        # 6) Readiness checks with 2 & 3 packs before/after tinylid.bin.gz
+        r2_no = evaluate_tinyasr_readiness("tinyasr-pl-cs-sk", ["pl", "cs", "sk"], [comp_en], ["sk", "en"], lid_installed=False)
+        self.assertTrue(r2_no.requires_lid and not r2_no.is_ready)
+        self.assertEqual(r2_no.status_display, "TinyASR · Slovak, English")
+        r2_yes = evaluate_tinyasr_readiness("tinyasr-pl-cs-sk", ["pl", "cs", "sk"], [comp_en], ["sk", "en"], lid_installed=True)
+        self.assertTrue(r2_yes.is_ready)
+
+        r3_no = evaluate_tinyasr_readiness("tinyasr-pl-cs-sk", ["pl", "cs", "sk"], [comp_en, comp_de], ["sk", "en", "de"], lid_installed=False)
+        self.assertTrue(r3_no.requires_lid and not r3_no.is_ready)
+        self.assertEqual(r3_no.status_display, "TinyASR · Slovak, English, German")
+        r3_yes = evaluate_tinyasr_readiness("tinyasr-pl-cs-sk", ["pl", "cs", "sk"], [comp_en, comp_de], ["sk", "en", "de"], lid_installed=True)
+        self.assertTrue(r3_yes.is_ready)
+
+        # 7) Flask endpoints for spoken languages & tinylid lockdown
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(storage=LocalStorage(Path(tmp) / "db.sqlite"))
+            client = app.test_client()
+            r_set = client.post("/api/stt/spoken-languages", json={"languages": ["sk", "en", "de"]})
+            self.assertEqual(r_set.status_code, 200)
+            self.assertEqual(r_set.get_json()["spoken_languages"], ["sk", "en", "de"])
+            client.post("/api/settings", json={"network_lockdown": True})
+            self.assertEqual(client.post("/api/stt/tinylid/download").status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

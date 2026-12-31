@@ -86,7 +86,7 @@ import app.offlinetranslator.engine.LanguageCatalog
 /**
  * Full-screen 100% Offline Multi-Device Bluetooth Discussion Dialog.
  * Supports 2–8+ Android phones around a table with zero internet, zero Wi-Fi, zero SIM,
- * zero Play Services — BLE L2CAP mesh + AES-256-GCM room encryption + Hold-to-Talk + live
+ * zero Play Services — BitChat Dual-Role BLE GATT Mesh + AES-256-GCM room encryption + Hold-to-Talk + live
  * per-device offline translation & TTS!
  */
 @Composable
@@ -209,7 +209,7 @@ fun BluetoothDiscussionDialog(
                                 text = if (mesh.active) {
                                     "PIN ${mesh.roomCode} • ${mesh.peers.size} ${s.btPeersConnected} • ${mesh.transportLabel}"
                                 } else {
-                                    "100% Offline • BLE L2CAP Mesh • AES-256-GCM"
+                                    "100% Offline • BitChat BLE Mesh • AES-256-GCM"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (mesh.active) extras.statusGreen else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -217,6 +217,15 @@ data class UiStrings(
     val vulgarDownloadBtn: String = "Download Vulgar Model",
     val vulgarUseFallbackBtn: String = "Try with current model",
     val sttSearchPlaceholder: String = "Filter voice models (e.g. TinyASR, Slovak, Whisper)...",
+    // v1.7.2: TinyASR Multi-Pack Routing & Restricted On-Device TinyLID
+    val spokenLangsTitle: String = "Languages I speak (TinyASR Multi-Pack)",
+    val spokenLangsSubtitle: String = "Pick 2–8 languages in priority order. TinyASR strictly restricts language detection to these languages across up to 4 installed packs. #1 is used as fallback for short clips (<0.3s).",
+    val spokenLangsPrimaryTag: String = "#1 fallback",
+    val tinyLidPromptTitle: String = "Download TinyLID Language Detector (3.9 MB)?",
+    val tinyLidPromptBody: String = "You selected multiple spoken languages for TinyASR. Download the 100% offline Apache-2.0 TinyLID detector (3.9 MB, SHA-256 verified) once to automatically switch strictly between your selected languages.",
+    val tinyLidDownloadBtn: String = "Download TinyLID (3.9 MB)",
+    val tinyLidInstalledBadge: String = "✓ TinyLID detector installed (3.9 MB)",
+    val tinyLidMissingBadge: String = "⚠ TinyLID detector required (3.9 MB)",
 )
 
 object AppStringsCatalog {
@@ -566,6 +575,14 @@ object AppStringsCatalog {
         vulgarDownloadBtn = "Stiahnuť vulgárny model",
         vulgarUseFallbackBtn = "Skúsiť s aktuálnym modelom",
         sttSearchPlaceholder = "Filtrovať ASR modely (napr. TinyASR, Slovak, Whisper)...",
+        spokenLangsTitle = "Jazyky, ktorými hovorím (TinyASR Multi-Pack)",
+        spokenLangsSubtitle = "Vyberte 2–8 jazykov v poradí priority. TinyASR striktne obmedzí detekciu iba na tieto jazyky naprieč až 4 nainštalovanými balíkmi (nikdy nerozpozná cudzie jazyky). #1 slúži pre krátke úseky (<0,3 s).",
+        spokenLangsPrimaryTag = "#1 predvolený",
+        tinyLidPromptTitle = "Stiahnuť TinyLID detektor jazyka (3,9 MB)?",
+        tinyLidPromptBody = "Máte vybraných viac hovorených jazykov pre TinyASR. Stiahnite si raz 100 % offline Apache-2.0 detektor TinyLID (3,9 MB, overený SHA-256), aby TinyASR automaticky prepínal výhradne medzi vašimi jazykmi.",
+        tinyLidDownloadBtn = "Stiahnuť TinyLID (3,9 MB)",
+        tinyLidInstalledBadge = "✓ Detektor TinyLID nainštalovaný (3,9 MB)",
+        tinyLidMissingBadge = "⚠ Vyžaduje sa detektor TinyLID (3,9 MB)",
     )
 
     private val cs = en.copy(

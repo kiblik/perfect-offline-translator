@@ -122,6 +122,17 @@
       no_local_model: "(Žiadny lokálny model)",
       stopped_by_user: "Zastavené používateľom",
       ollama_offline_msg: "Lokálny Ollama server nebeží na 127.0.0.1:11434. Nainštalujte Ollama (https://ollama.com/download) alebo spustite v termináli: ollama serve",
+      ollama_host_title: "🔌 Vlastná inštancia Ollama",
+      ollama_host_sub: "Nasmerujte aplikáciu na existujúcu inštanciu Ollama vo vašej sieti alebo na inom stroji namiesto 127.0.0.1:11434. Nechajte prázdne pre lokálny démon. Vyžaduje zaškrtnuté políčko nižšie.",
+      ollama_host_remote: "Povoliť nelokálneho (LAN/vzdialeného) hostiteľa Ollama",
+      ollama_host_save: "Uložiť a pripojiť",
+      ollama_apikey_label: "API kľúč",
+      ollama_apikey_hint: "Nechajte prázdne pre zachovanie aktuálneho kľúča. Uložený kľúč sa do prehliadača nikdy neodosiela.",
+      ollama_apikey_saved: "••••• kľúč uložený",
+      ollama_apikey_savetitle: "API kľúč pre Ollama za autorizačnou proxy (Bearer token)",
+      ollama_host_saved: "⚙️ Nastavenia Ollama uložené",
+      ollama_remote_saved: "🔌 Pripojené na vlastnú inštanciu Ollama",
+      ollama_host_error: "Nepodarilo sa uložiť nastavenia Ollama",
       backend_unreachable_msg: "Lokálny server Perfect Offline Translator nie je dostupný (možno bol proces ukončený). Spustite aplikáciu znova (napr. perfect-offline-translator).",
       glossary_empty: "Zatiaľ žiadne pojmy v glosári. Pridajte prvý pojem vyššie.",
       history_empty: "Žiadne záznamy v histórii.",
@@ -279,6 +290,17 @@
       no_local_model: "(No local model installed)",
       stopped_by_user: "Stopped by user",
       ollama_offline_msg: "Local Ollama server is not running on 127.0.0.1:11434. Install Ollama (https://ollama.com/download) or start it with: ollama serve",
+      ollama_host_title: "🔌 Self-hosted Ollama instance",
+      ollama_host_sub: "Point the app at an existing Ollama on your LAN/another machine instead of 127.0.0.1:11434. Leave blank for the local daemon. Requires the box below.",
+      ollama_host_remote: "Allow non-local (LAN/remote) Ollama host",
+      ollama_host_save: "Save & Connect",
+      ollama_apikey_label: "API key",
+      ollama_apikey_hint: "Leave blank to keep the current key. A saved key is never sent back to the browser.",
+      ollama_apikey_saved: "••••• key saved",
+      ollama_apikey_savetitle: "API key for Ollama behind an auth proxy",
+      ollama_host_saved: "⚙️ Ollama settings saved",
+      ollama_remote_saved: "🔌 Connected to self-hosted Ollama",
+      ollama_host_error: "Failed to save Ollama settings",
       backend_unreachable_msg: "Local Perfect Offline Translator server is unreachable (it may have been closed). Please restart the app (e.g. perfect-offline-translator).",
       glossary_empty: "No glossary terms yet. Add your first term above.",
       history_empty: "No history entries yet.",
@@ -799,7 +821,8 @@
       } else {
         badge.classList.add("offline-error");
         $("offline-badge-text").textContent = "Ollama offline";
-        showBanner(t("ollama_offline_msg"));
+        const host = (data.ollama && data.ollama.host) || "127.0.0.1:11434";
+        showBanner(t("ollama_offline_msg").replace("127.0.0.1:11434", host));
       }
 
       $("glossary-count-badge").textContent = (data.stats && data.stats.glossary_entries) || 0;
@@ -2023,6 +2046,7 @@
 
   $("settings-btn").addEventListener("click", () => {
     updateSettingsReadinessUI();
+    refreshOllamaHostFields();
     $("settings-modal").classList.remove("hidden");
   });
   $("settings-close-btn").addEventListener("click", () => $("settings-modal").classList.add("hidden"));
@@ -2108,6 +2132,64 @@
   $("update-banner-close").addEventListener("click", () => {
     $("update-banner").classList.add("hidden");
   });
+
+  // ---- Self-hosted Ollama host & auth-proxy API key ----
+  let ollamaKeyDirty = false;
+  function refreshOllamaHostFields() {
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        const hostInput = $("ollama-host-input");
+        const keyInput = $("ollama-apikey-input");
+        const keyHint = $("ollama-apikey-hint");
+        const remoteCb = $("allow-remote-ollama-cb");
+        if (hostInput) hostInput.value = d.ollama_host || "";
+        if (remoteCb) remoteCb.checked = !!d.allow_remote_ollama;
+        // Never prefill the secret; show presence badge instead.
+        if (keyInput) keyInput.value = "";
+        ollamaKeyDirty = false;
+        if (keyHint) {
+          keyHint.textContent = d.ollama_has_api_key
+            ? t("ollama_apikey_saved")
+            : t("ollama_apikey_hint");
+        }
+      })
+      .catch(() => {});
+  }
+
+  if ($("ollama-apikey-input")) {
+    $("ollama-apikey-input").addEventListener("input", () => {
+      ollamaKeyDirty = true;
+    });
+  }
+
+  if ($("save-ollama-host-btn")) {
+    $("save-ollama-host-btn").addEventListener("click", async () => {
+      const host = ($("ollama-host-input").value || "").trim().replace(/\/+$/, "");
+      const allowRemote = !!$("allow-remote-ollama-cb").checked;
+      const body = { ollama_host: host, allow_remote_ollama: allowRemote };
+      // Only send api_key when edited (blank when untouched = preserve current key).
+      if (ollamaKeyDirty) body.api_key = ($("ollama-apikey-input").value || "").trim();
+      try {
+        const r = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          const msg = allowRemote && d.ollama_remote ? t("ollama_remote_saved") : t("ollama_host_saved");
+          showToast(msg);
+          refreshOllamaHostFields();
+          bootstrap();
+        } else {
+          showToast(d.error || t("ollama_host_error"), true);
+        }
+      } catch (_) {
+        showToast(t("ollama_host_error"), true);
+      }
+    });
+  }
 
   if ($("vulgar-mode-cb")) {
     $("vulgar-mode-cb").addEventListener("change", async (e) => {
@@ -2622,20 +2704,145 @@
       state.sttModels = d.models || [];
       state.sttSherpaAvailable = !!d.sherpa_available;
       state.sttInstalledCount = d.installed_count || 0;
+      state.sttSpokenLanguages = d.spoken_languages || ["sk", "en"];
+      state.sttTinyLidInstalled = !!d.tinylid_installed;
+      state.sttTinyAsrReadiness = d.tinyasr_readiness || null;
       const note = $("stt-runtime-note");
       if (note) {
         if (state.sttSherpaAvailable) {
           note.textContent = state.uiLang === "sk"
-            ? "Sherpa-ONNX ASR aktívny ✓ (NVIDIA Parakeet-TDT 0.6B v3 + OpenAI Whisper Large-v3-Turbo). Stiahnuté modely fungujú 100 % offline."
-            : "Sherpa-ONNX ASR active ✓ (NVIDIA Parakeet-TDT 0.6B v3 + OpenAI Whisper Large-v3-Turbo). Downloaded models run 100% offline.";
+            ? "Offline ASR aktívny ✓ (Telegram TinyASR Multi-Pack + Parakeet-TDT 0.6B v3 + Whisper). Stiahnuté modely fungujú 100 % offline."
+            : "Offline ASR active ✓ (Telegram TinyASR Multi-Pack + Parakeet-TDT 0.6B v3 + Whisper). Downloaded models run 100% offline.";
         } else {
           note.textContent = state.uiLang === "sk"
             ? 'Pre 100 % offline rozpoznávanie hlasu (Parakeet-TDT / Whisper) nainštalujte: pip install "sherpa-onnx<2.0"'
             : 'For 100% offline speech recognition (Parakeet-TDT / Whisper) install: pip install "sherpa-onnx<2.0"';
         }
       }
+      renderTinyAsrMultiPackBox();
       renderSttModels();
     } catch (_) {}
+  }
+
+  function renderTinyAsrMultiPackBox() {
+    const box = $("tinyasr-multipack-box");
+    if (!box) return;
+    const r = state.sttTinyAsrReadiness;
+    const langs = state.sttSpokenLanguages || ["sk", "en"];
+    if (!r && !state.sttModels.some((m) => m.kind === "tinyasr" && m.installed)) {
+      box.classList.add("hidden");
+      return;
+    }
+    box.classList.remove("hidden");
+    box.textContent = "";
+    const head = document.createElement("div");
+    head.style.display = "flex";
+    head.style.justifyContent = "space-between";
+    head.style.alignItems = "center";
+    head.style.gap = "0.5rem";
+    const title = document.createElement("strong");
+    title.textContent = r ? `⚡ ${r.status_display}` : "⚡ TinyASR Multi-Pack";
+    const statusBadge = document.createElement("span");
+    statusBadge.className = `badge ${!r || r.is_ready ? "badge-ok" : "badge-warn"}`;
+    statusBadge.textContent =
+      r && r.requires_lid && !r.lid_installed
+        ? (state.uiLang === "sk" ? "Chýba TinyLID (3,9 MB)" : "TinyLID needed (3.9 MB)")
+        : (state.uiLang === "sk" ? "Pripravené ✓" : "Ready ✓");
+    head.append(title, statusBadge);
+    box.appendChild(head);
+
+    const sub = document.createElement("div");
+    sub.className = "muted small";
+    sub.style.marginTop = "0.35rem";
+    sub.textContent = (state.uiLang === "sk" ? "Jazyky, ktorými hovorím (#1 predvolený): " : "Languages I speak (#1 fallback): ") + langs.map((l) => l.toUpperCase()).join(", ");
+    box.appendChild(sub);
+
+    const row = document.createElement("div");
+    row.style.display = "flex";
+    row.style.flexWrap = "wrap";
+    row.style.gap = "0.35rem";
+    row.style.marginTop = "0.5rem";
+    const candidates = ["sk", "en", "cs", "de", "pl", "es", "fr", "it", "pt", "ru", "uk", "hu", "nl", "vi"];
+    candidates.forEach((code) => {
+      const idx = langs.indexOf(code);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn btn-xs ${idx >= 0 ? "btn-primary" : "btn-ghost"}`;
+      btn.textContent = idx === 0 ? `${code.toUpperCase()} #1` : (idx > 0 ? `${idx + 1}. ${code.toUpperCase()}` : `+ ${code.toUpperCase()}`);
+      btn.addEventListener("click", async () => {
+        let next = langs.slice();
+        if (idx >= 0) {
+          if (next.length <= 2) return;
+          next.splice(idx, 1);
+        } else {
+          if (next.length >= 8) return;
+          next.push(code);
+        }
+        const resp = await fetch("/api/stt/spoken-languages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ languages: next }),
+        });
+        if (resp.ok) {
+          const upd = await resp.json();
+          state.sttSpokenLanguages = upd.spoken_languages || next;
+          state.sttTinyLidInstalled = !!upd.tinylid_installed;
+          state.sttTinyAsrReadiness = upd.tinyasr_readiness || null;
+          renderTinyAsrMultiPackBox();
+        }
+      });
+      row.appendChild(btn);
+    });
+    box.appendChild(row);
+
+    if (r && r.requires_lid && !r.lid_installed) {
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn btn-sm btn-primary";
+      dlBtn.style.marginTop = "0.6rem";
+      dlBtn.textContent = state.uiLang === "sk" ? "Stiahnuť TinyLID detektor (3,9 MB)" : "Download TinyLID Detector (3.9 MB)";
+      dlBtn.addEventListener("click", downloadTinyLidDesktop);
+      box.appendChild(dlBtn);
+    }
+  }
+
+  async function downloadTinyLidDesktop() {
+    const box = $("stt-pull-progress-box");
+    const msg = $("stt-pull-progress-msg");
+    const pct = $("stt-pull-progress-pct");
+    const bar = $("stt-pull-progress-bar");
+    if (box) box.classList.remove("hidden");
+    try {
+      const resp = await fetch("/api/stt/tinylid/download", { method: "POST" });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${resp.status}`);
+      }
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split("\n\n");
+        buf = parts.pop() || "";
+        for (const p of parts) {
+          const line = p.trim();
+          if (!line.startsWith("data: ")) continue;
+          const ev = JSON.parse(line.slice(6));
+          if (ev.error) throw new Error(ev.error);
+          if (msg && ev.status) msg.textContent = ev.status;
+          if (pct && typeof ev.percent === "number") pct.textContent = `${ev.percent}%`;
+          if (bar && typeof ev.percent === "number") bar.style.width = `${ev.percent}%`;
+        }
+      }
+      await loadSttModels();
+    } catch (e) {
+      showToast(e.message || "TinyLID download failed", true);
+    } finally {
+      if (box) setTimeout(() => box.classList.add("hidden"), 1200);
+    }
   }
 
   function renderSttModels() {
