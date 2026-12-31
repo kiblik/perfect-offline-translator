@@ -30,6 +30,7 @@ from .config import (
     VULGAR_GGUF_URL,
     VULGAR_LANGUAGES,
     VULGAR_OLLAMA_MODEL_NAME,
+    create_engine_client,
     get_language,
     load_ollama_config,
     save_ollama_config,
@@ -45,6 +46,7 @@ from .engine import TranslationEngine, TranslationRequest
 from .lang_detect import detect_language
 from .ocr import ocr_and_detect_image, ocr_status
 from .ollama_client import OfflineViolationError, OllamaClient, OllamaConnectionError, is_loopback_ollama_url
+from .openai_client import OpenAIClient
 from .storage import LocalStorage
 from .stt import OfflineSttManager, TinyLidUnavailableError
 from .tts import OfflineTtsManager
@@ -61,6 +63,25 @@ class _DocumentJob:
     message: str = "Pripravujem dokument..."
     result: DocumentTranslationResult | None = None
     error: str = ""
+
+
+def _build_engine_client(
+    backend: str,
+    host: str,
+    allow_remote: bool,
+    api_key: str,
+    openai_base_url: str,
+    openai_api_key: str,
+    openai_model: str,
+):
+    """Build the requested inference client from candidate config (pre-persist validation).
+
+    Raises ValueError / OfflineViolationError for a bad host or non-loopback Ollama host so
+    the caller can reject the change without corrupting the stored config.
+    """
+    if backend == "openai":
+        return OpenAIClient(base_url=openai_base_url, api_key=openai_api_key, model=openai_model)
+    return OllamaClient(base_url=host, allow_non_loopback=allow_remote, api_key=api_key)
 
 
 def create_app(
@@ -111,7 +132,7 @@ def create_app(
     )
 
     store = storage or (engine.storage if engine else LocalStorage())
-    client = ollama or (engine.ollama if engine else OllamaClient(data_dir=store.db_path.parent))
+    client = ollama or (engine.ollama if engine else create_engine_client(store.db_path.parent))
     eng = engine or TranslationEngine(ollama=client, storage=store)
     tts_mgr = OfflineTtsManager()
     stt_mgr = OfflineSttManager()
@@ -222,6 +243,7 @@ def create_app(
                 "version": __version__,
                 "project": PROJECT_INFO,
                 "offline_enforced": True,
+                "backend": load_ollama_config(store.db_path.parent)["backend"],
                 "portable": IS_PORTABLE,
                 "network_lockdown": _is_network_locked(),
                 "double_copy_hotkey": _is_double_copy_enabled(),
@@ -1016,40 +1038,70 @@ def create_app(
                 _set_update_check_enabled(bool(body["update_check"]))
             if "vulgar_mode" in body:
                 _set_vulgar_mode_enabled(bool(body["vulgar_mode"]))
-            # Self-hosted Ollama: validate BEFORE persisting so a bad host can never corrupt config.
-            if any(k in body for k in ("ollama_host", "allow_remote_ollama", "api_key")):
+            # Self-hosted Ollama / OpenAI backend: validate BEFORE persisting so a bad
+            # config can never corrupt the stored settings.
+            if any(
+                k in body
+                for k in (
+                    "backend",
+                    "ollama_host",
+                    "allow_remote_ollama",
+                    "api_key",
+                    "openai_base_url",
+                    "openai_api_key",
+                    "openai_model",
+                )
+            ):
                 current_cfg = load_ollama_config(store.db_path.parent)
-                if isinstance(body.get("ollama_host"), str):
-                    raw_host = body["ollama_host"].strip().rstrip("/")
-                    cand_host = raw_host or DEFAULT_OLLAMA_HOST
-                else:
-                    cand_host = current_cfg["host"]
+                cand_backend = body.get("backend") if body.get("backend") in ("ollama", "openai") else current_cfg["backend"]
+                cand_host = (
+                    (body["ollama_host"].strip().rstrip("/") or DEFAULT_OLLAMA_HOST)
+                    if isinstance(body.get("ollama_host"), str)
+                    else current_cfg["host"]
+                )
                 cand_allow = (
                     bool(body["allow_remote_ollama"])
                     if "allow_remote_ollama" in body
                     else current_cfg["allow_remote"]
                 )
-                if "api_key" in body:
-                    cand_key = str(body["api_key"] or "").strip()
-                else:
-                    cand_key = current_cfg["api_key"]
+                cand_key = str(body["api_key"] or "").strip() if "api_key" in body else current_cfg["api_key"]
+                cand_openai_base = (
+                    body["openai_base_url"].strip().rstrip("/")
+                    if isinstance(body.get("openai_base_url"), str) and body.get("openai_base_url")
+                    else current_cfg["openai_base_url"]
+                )
+                cand_openai_key = (
+                    str(body["openai_api_key"] or "").strip() if "openai_api_key" in body else current_cfg["openai_api_key"]
+                )
+                cand_openai_model = (
+                    body["openai_model"].strip() if isinstance(body.get("openai_model"), str) else current_cfg["openai_model"]
+                )
 
-                if _is_network_locked() and not is_loopback_ollama_url(cand_host):
-                    return jsonify(
-                        {"error": "Offline Network Lockdown is ON — non-loopback Ollama hosts are blocked."}
-                    ), 403
+                # Offline Network Lockdown blocks any non-loopback *remote* backend:
+                # non-loopback Ollama hosts AND switching to the (always-remote) OpenAI backend.
+                if _is_network_locked():
+                    if cand_backend == "openai" or not is_loopback_ollama_url(cand_host):
+                        return jsonify(
+                            {"error": "Offline Network Lockdown is ON — non-local backends are blocked."}
+                        ), 403
+
+                # Validate the target client BEFORE persisting so a bad URL can't stick.
                 try:
-                    new_client = OllamaClient(
-                        base_url=cand_host,
-                        allow_non_loopback=cand_allow,
-                        api_key=cand_key,
+                    new_client = _build_engine_client(
+                        cand_backend, cand_host, cand_allow, cand_key,
+                        cand_openai_base, cand_openai_key, cand_openai_model,
                     )
                 except (OfflineViolationError, ValueError) as exc:
                     return jsonify({"error": str(exc)}), 400
+
                 save_ollama_config(
+                    backend=cand_backend,
                     host=cand_host,
                     allow_remote=cand_allow,
                     api_key=cand_key if "api_key" in body else None,
+                    openai_base_url=cand_openai_base,
+                    openai_api_key=cand_openai_key if "openai_api_key" in body else None,
+                    openai_model=cand_openai_model if "openai_model" in body else None,
                     data_dir=store.db_path.parent,
                 )
                 client = new_client
@@ -1071,6 +1123,10 @@ def create_app(
                 "ollama_remote": not is_loopback_ollama_url(cfg["host"]) and cfg["allow_remote"],
                 # Never echo the secret to the browser; expose presence only.
                 "ollama_has_api_key": bool(cfg["api_key"]),
+                "backend": cfg["backend"],
+                "openai_base_url": cfg["openai_base_url"],
+                "openai_model": cfg["openai_model"],
+                "openai_has_api_key": bool(cfg["openai_api_key"]),
             }
         )
 
