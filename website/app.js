@@ -235,6 +235,7 @@
     dl_apk_arm: "Download APK (ARM64 — Recommended)",
     dl_apk_uni: "Universal APK",
     dl_zapstore: "Zapstore Listing",
+    dl_obtainium: "Obtainium",
     linux_tag: "AppImage • 1-Line CLI • Nix",
     linux_li1: "Portable AppImage (download & double-click) or 1-line CLI installer (zero sudo, adds app menu icon)",
     linux_li2: "Default local model: TranslateGemma 12B (~8.1 GB) via local Ollama",
